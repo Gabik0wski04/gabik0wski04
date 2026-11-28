@@ -480,7 +480,7 @@ async function creatorView(){
     ${b.t==='s'?kNzSel(i):''}
     <button class="ib" data-ku="${i}" aria-label="W górę">↑</button><button class="ib" data-kx="${i}" aria-label="Usuń">✕</button></div>`).join('')}</div>
   <div class="kbar"><button class="chip" data-ka="f">+ Fraza (np. Linia, Kierunek)</button><button class="chip" data-ka="n">+ Numer linii</button><button class="chip" data-ka="s">+ Przystanek</button></div>`}
-  <div class="kbar"><button class="chip on" id="kplay">▶ Odtwórz</button><button class="chip" id="kdl">⬇ Pobierz MP3</button><span class="sub" id="kst"></span></div>`;
+  <div class="kbar"><button class="chip on" id="kplay">▶ Odtwórz</button><button class="chip" id="kdl">⬇ Pobierz MP3</button><button class="chip" id="kdw">⬇ Pobierz WAV</button><span class="sub" id="kst"></span></div>`;
   bindTabs();
   const re=()=>{kSave();creatorView()};
   document.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>{KMODE=KMODES[b.dataset.kp];KSEQ=KPRESETS[b.dataset.kp]();re()});
@@ -492,7 +492,7 @@ async function creatorView(){
   document.querySelectorAll('[data-kx]').forEach(e=>e.onclick=()=>{KSEQ.splice(+e.dataset.kx,1);re()});
   document.querySelectorAll('[data-ku]').forEach(e=>e.onclick=()=>{const i=+e.dataset.ku;if(i>0){[KSEQ[i-1],KSEQ[i]]=[KSEQ[i],KSEQ[i-1]];re()}});
   document.querySelectorAll('[data-ka]').forEach(e=>e.onclick=()=>{KSEQ.push({t:e.dataset.ka,v:'',r:0});re()});
-  $('#kplay').onclick=()=>kRender(false);$('#kdl').onclick=()=>kRender(true);
+  $('#kplay').onclick=()=>kRender(false);$('#kdl').onclick=()=>kRender(true);$('#kdw').onclick=()=>kRender('wav');
 }
 let KAC=null,KSRC=null;
 async function kBuild(){
@@ -519,20 +519,28 @@ async function kRender(save){
   try{
     const buf=await kBuild();if(!buf)return;
     if(!save){if(KSRC)try{KSRC.stop()}catch(e){};await KAC.resume();KSRC=KAC.createBufferSource();KSRC.buffer=buf;KSRC.connect(KAC.destination);KSRC.start();st.textContent='';return}
-    if(!window.lamejs)await new Promise((r,j)=>{const x=document.createElement('script');x.src='lib/lame.min.js';x.onload=r;x.onerror=j;document.head.appendChild(x)});
-    st.textContent='Kodowanie MP3…';
-    const SR=buf.sampleRate,enc=new lamejs.Mp3Encoder(1,SR,128),f=buf.getChannelData(0),parts=[];
+    const SR=buf.sampleRate,f=buf.getChannelData(0);
     const pcm=new Int16Array(f.length);for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));pcm[i]=v<0?v*32768:v*32767}
-    for(let i=0;i<pcm.length;i+=1152){const m=enc.encodeBuffer(pcm.subarray(i,i+1152));if(m.length)parts.push(m)}
-    const e=enc.flush();if(e.length)parts.push(e);
-    let name=KSEQ.map(b=>b.t==='s'&&b.r?b.v+' NŻ':b.v).join(' ').trim()||'zapowiedz';
+    let name=KSEQ.map(b=>b.v).join(' ').trim()||'zapowiedz';
     // file names: "Następny przystanek X" -> X, "Przystanek X" -> X_
     if(KSEQ.length===2&&KSEQ[0].t==='f'&&KSEQ[1].t==='s'){
-      const ph=KSEQ[0].v,st=KSEQ[1].v+(KSEQ[1].r?' NŻ':'');
-      if(ph.startsWith('Następny przystanek'))name=st;
-      else if(ph==='Przystanek')name=st+'_';
+      const ph=KSEQ[0].v,sn=KSEQ[1].v;
+      if(ph.startsWith('Następny przystanek'))name=sn;
+      else if(ph==='Przystanek')name=sn+'_';
     }
-    await saveFile(safe(name).slice(0,120)+'.mp3',new Blob(parts,{type:'audio/mpeg'}));
+    name=safe(name).slice(0,120);
+    if(save==='wav'){                      // 16-bit PCM mono WAV
+      const h=new DataView(new ArrayBuffer(44)),w=(o,t)=>{for(let i=0;i<t.length;i++)h.setUint8(o+i,t.charCodeAt(i))};
+      w(0,'RIFF');h.setUint32(4,36+pcm.length*2,true);w(8,'WAVE');w(12,'fmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);
+      h.setUint32(24,SR,true);h.setUint32(28,SR*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,pcm.length*2,true);
+      await saveFile(name+'.wav',new Blob([h,pcm],{type:'audio/wav'}));st.textContent='Zapisano WAV.';return;
+    }
+    if(!window.lamejs)await new Promise((r,j)=>{const x=document.createElement('script');x.src='lib/lame.min.js';x.onload=r;x.onerror=j;document.head.appendChild(x)});
+    st.textContent='Kodowanie MP3…';
+    const enc=new lamejs.Mp3Encoder(1,SR,128),parts=[];
+    for(let i=0;i<pcm.length;i+=1152){const m=enc.encodeBuffer(pcm.subarray(i,i+1152));if(m.length)parts.push(m)}
+    const e=enc.flush();if(e.length)parts.push(e);
+    await saveFile(name+'.mp3',new Blob(parts,{type:'audio/mpeg'}));
     st.textContent='Zapisano.';
   }catch(e){console.error(e);st.textContent='Błąd: '+(e&&e.message||e)}
 }
