@@ -529,7 +529,11 @@ async function kRender(save){
       else if(ph==='Przystanek')name=sn+'_';
     }
     // "Przystanek X" + "Koniec trasy. Proszę opuścić pojazd. Dziękujemy za wybór…" -> X_#terminus_
-    if(KSEQ.length===3&&KSEQ[0].t==='f'&&KSEQ[0].v==='Przystanek'&&KSEQ[1].t==='s'&&KSEQ[2].t==='f'&&KSEQ[2].v.startsWith('Koniec trasy. Proszę opuścić pojazd'))name=KSEQ[1].v+'_#terminus_';
+    // "Następny przystanek X" + the same phrase -> X_#terminus
+    if(KSEQ.length===3&&KSEQ[0].t==='f'&&KSEQ[1].t==='s'&&KSEQ[2].t==='f'&&KSEQ[2].v.startsWith('Koniec trasy. Proszę opuścić pojazd')){
+      if(KSEQ[0].v==='Przystanek')name=KSEQ[1].v+'_#terminus_';
+      else if(KSEQ[0].v.startsWith('Następny przystanek'))name=KSEQ[1].v+'_#terminus';
+    }
     name=safe(name.replace(/ł/g,'l').replace(/Ł/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'')).slice(0,120);   // no Polish letters in file names
     if(save==='wav'){                      // 16-bit PCM mono WAV
       const h=new DataView(new ArrayBuffer(44)),w=(o,t)=>{for(let i=0;i<t.length;i++)h.setUint8(o+i,t.charCodeAt(i))};
