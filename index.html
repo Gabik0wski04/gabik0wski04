@@ -525,7 +525,13 @@ async function kRender(save){
     const pcm=new Int16Array(f.length);for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));pcm[i]=v<0?v*32768:v*32767}
     for(let i=0;i<pcm.length;i+=1152){const m=enc.encodeBuffer(pcm.subarray(i,i+1152));if(m.length)parts.push(m)}
     const e=enc.flush();if(e.length)parts.push(e);
-    const name=KSEQ.map(b=>b.t==='s'&&b.r?b.v+' NŻ':b.v).join(' ').trim()||'zapowiedz';
+    let name=KSEQ.map(b=>b.t==='s'&&b.r?b.v+' NŻ':b.v).join(' ').trim()||'zapowiedz';
+    // file names: "Następny przystanek X" -> X, "Przystanek X" -> X_
+    if(KSEQ.length===2&&KSEQ[0].t==='f'&&KSEQ[1].t==='s'){
+      const ph=KSEQ[0].v,st=KSEQ[1].v+(KSEQ[1].r?' NŻ':'');
+      if(ph.startsWith('Następny przystanek'))name=st;
+      else if(ph==='Przystanek')name=st+'_';
+    }
     await saveFile(safe(name).slice(0,120)+'.mp3',new Blob(parts,{type:'audio/mpeg'}));
     st.textContent='Zapisano.';
   }catch(e){console.error(e);st.textContent='Błąd: '+(e&&e.message||e)}
