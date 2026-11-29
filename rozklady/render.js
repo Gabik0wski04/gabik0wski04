@@ -235,7 +235,7 @@ ${left}
   // render in a hidden frame, measure, and rebuild the pages whose table runs into the footer
   async function buildChecked(L, groupName, frame) {
     let extra = {}, pages = linePages(L, groupName, extra);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 8; round++) {
       frame.srcdoc = doc('x', pages);
       await new Promise(r => frame.onload = r);
       await (frame.contentDocument.fonts ? frame.contentDocument.fonts.ready : Promise.resolve());
@@ -244,7 +244,7 @@ ${left}
       frame.contentDocument.querySelectorAll('.page').forEach(pg => {
         const R = pg.querySelector('.right'), nt = R.querySelector('.note').getBoundingClientRect(), ft = R.querySelector('.foot').getBoundingClientRect();
         const pxmm = pg.getBoundingClientRect().height / K.H, over = (nt.bottom - (ft.top - 1.5 * pxmm)) / pxmm;
-        if (over > 0) { const k = pg.dataset.key; extra[k] = Math.max(extra[k] || 0, 0) + over + 0.5; bad++; }
+        if (over > 0) { const k = pg.dataset.key; extra[k] = (extra[k] || 0) + over * (1.3 + 0.3 * round) + 0.5; bad++; }
       });
       if (!bad) break;
       pages = linePages(L, groupName, extra);
