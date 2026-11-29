@@ -63,6 +63,7 @@
     return out;
   }
 
+  const xkey = o => `${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}|${o.leftW}|${o.days.map(d => d.name).join('/')}`;
   // ---------- one page ----------
   function page(o) {
     const { L, kind, vid, cur, stops, days, picto } = o;
@@ -103,7 +104,7 @@
     // right: timetable
     const right = table(o, days, RW, top);
     const picSvg = picto ? A.picto[picto] : '';
-    return `<section class="page" data-key="${esc(L.h.id)}|${esc(vid)}|${curStop.id}" data-carrier="${esc(carrierShort(o.carrier))}" data-valid="${dmy(o.validFrom)}" style="--top:${f2(top)}mm;--L:${LW}mm">${picSvg}
+    return `<section class="page" data-key="${esc(L.h.id)}|${esc(vid)}|${curStop.id}" data-carrier="${esc(carrierShort(o.carrier))}" data-valid="${dmy(o.validFrom)}" data-x="${esc(xkey(o))}" style="--top:${f2(top)}mm;--L:${LW}mm">${picSvg}
 ${num}
 ${head}
 ${left}
@@ -117,18 +118,18 @@ ${left}
   }
   // minutes text width for one hour row ("05 20A 35")
   const minW = (ms, fs) => ms.reduce((a, m) => a + tw(m.v, fs) + (m.s ? tw(m.s, fs * 0.55) : 0), 0) + Math.max(0, ms.length - 1) * tw(' ', fs);
-  function dayLayout(days, RW) {
-    // every day: header text width and the widest hour row
+  function dayLayout(days, RW, kf = 1) {
+    // every day: header text width and the widest hour row (kf: minutes font scale)
     const need = days.map(d => {
       const hw = tw(d.name, K.HEAD_FS, true) + 4;
-      const mw = Math.max(0, ...d.rows.map(r => minW(r.m, K.MIN_FS))) + 2.95 + 1.2;
+      const mw = Math.max(0, ...d.rows.map(r => minW(r.m, K.MIN_FS * kf))) + 2.95 + 1.2;
       return { hw, mw, min: Math.max(hw - K.HCOL, 12) };
     });
     const avail = RW - K.HCOL * days.length;
     const want = need.map(n => Math.max(n.min, n.mw));
     const sum = want.reduce((a, b) => a + b, 0);
     let w;
-    if (sum <= avail) { const extra = (avail - sum) / days.length; w = want.map(x => x + extra); }
+    if (sum <= avail) { const eq = avail / days.length; w = want.every(x => x <= eq) ? want.map(() => eq) : want.map(x => x + (avail - sum) / days.length); }
     else {                                   // not enough room: header minimum, the rest shared by need
       const base = need.map(n => n.min), rest = avail - base.reduce((a, b) => a + b, 0);
       const over = want.map((x, i) => Math.max(0, x - base[i])), os = over.reduce((a, b) => a + b, 0) || 1;
@@ -137,20 +138,30 @@ ${left}
     return { w, ok: sum <= avail };
   }
   function table(o, days, RW, top) {
-    const { w } = dayLayout(days, RW);
+    const { w } = dayLayout(days, RW, 0.955);
     const hours = []; let h0 = 99, h1 = -1;
     days.forEach(d => d.rows.forEach(r => { if (r.m.length) { h0 = Math.min(h0, r.h); h1 = Math.max(h1, r.h); } }));
     if (h1 < 0) { h0 = 5; h1 = 5; }
     for (let h = h0; h <= h1; h++) hours.push(h);
     const byH = days.map(d => { const m = {}; d.rows.forEach(r => m[r.h] = r.m); return m; });
     // lines needed per hour (minutes wrapping in a narrow column)
-    const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
+    const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(1.02 * minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
     const notes = noteLines(o);
     const reserve = 18.8 + 5.2 * notes.length;
-    const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[`${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}`]) || 0);
+    const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[xkey(o)]) || 0);
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
-    let rh = Math.min(K.ROW, avail / units);
-    const k = rh / K.ROW, fs = k < 0.999 ? [K.HOUR_FS * k, K.MIN_FS * k] : null;
+    let rh = Math.min(K.ROW, avail / units), k = rh / K.ROW;
+    if (lines.some(n => n > 1)) {                       // would it fit in one line with the slightly smaller font of plain rows?
+      let kn = 1; hours.forEach(h => days.forEach((d, i) => { const ms = byH[i][h] || []; if (ms.length) kn = Math.min(kn, (w[i] - 2.95) / (1.02 * minW(ms, K.MIN_FS))); }));
+      if (kn >= 0.95) { const k0 = Math.min(kn, avail / hours.length / K.ROW); lines.fill(1); rh = K.ROW * k0; k = k0; }
+    }
+    if (lines.some(n => n > 1)) {                       // wrapped hours: same font, lower rows if possible
+      const LH = K.MIN_FS * 1.02 * 0.3528, one = LH + 0.7;
+      const wrapped = lines.reduce((a, n) => a + (n > 1 ? n * LH + 0.7 : 0), 0), singles = lines.filter(n => n === 1).length;
+      const r1 = singles ? (avail - wrapped) / singles : K.ROW;
+      if (r1 >= one) { rh = Math.min(K.ROW, r1); k = 1; }
+    }
+    const fs = k < 0.999 ? [K.HOUR_FS * k, K.MIN_FS * k] : null;
     const st = fs ? (i => `font-size:${f2(fs[i])}pt;`) : (() => '');
     let html = `<table class="tt"><colgroup>${days.map((d, i) => `<col style="width:${K.HCOL}mm"><col style="width:${f2(w[i])}mm">`).join('')}</colgroup><tr>${days.map(d => `<th colspan="2"><span class="x">${esc(d.name)}</span></th>`).join('')}</tr>`;
     hours.forEach(h => {
@@ -160,7 +171,7 @@ ${left}
       }).join('') + '</tr>';
     });
     html += `</table>\n<div class="note">${notes.map(n => `<span class="x">${esc(n)}</span>`).join('')}</div>\n<span class="x foot">Rozkład jazdy ważny od ${dmy(o.validFrom)}</span>`;
-    o._fit = rh >= K.MINROW;
+    o._fit = rh >= K.MINROW; o._wrap = lines.some(n => n > 1);
     return html;
   }
   function noteLines(o) {
@@ -200,25 +211,25 @@ ${left}
         const { days, legend } = parseDays(tt);
         if (!days.length) return;
         const base = { extra, L, kind, vid, cur: i, stops, picto, carrier: tt.cd || L.carrier, validFrom: tt.vf || L.h.validFrom, legend, desc: tt.desc };
-        // try: wider left strip for 1–2 days, then normal; if the table still does not fit, split the days over pages
-        const tryPage = (ds) => {
+        // rules (as in the reference set): all days on one page only if every hour fits in ONE line;
+        // otherwise split the days (weekdays alone, the rest together, then each alone);
+        // only a single-day page may wrap minutes into a second line (font stays, rows get lower)
+        const tryPage = (ds, wrap) => {
           for (const lw of (ds.length <= 2 ? [K.LEFT2, K.LEFT] : [K.LEFT])) {
-            const o = { ...base, leftW: lw };
-            if (lw === K.LEFT2 && !dayLayout(ds, K.W - lw).ok) continue;
-            const html = page({ ...o, days: ds });
-            if (o._fit !== false) return html;
-            const o2 = { ...o, days: ds }; const h2 = page(o2); if (o2._fit !== false) return h2;
+            if (!wrap && !dayLayout(ds, K.W - lw, 0.955).ok) continue;
+            const o = { ...base, leftW: lw, days: ds }, html = page(o);
+            if (o._fit !== false && (wrap || !o._wrap)) return html;
           }
           return null;
         };
-        const groups = days.length > 3 ? [days.slice(0, 3), days.slice(3)] : [days];
-        for (const g of groups) {
-          let h = tryPage(g);
-          if (h) { out.push(h); continue; }
-          // split: first day alone, the rest together (or each alone)
-          const parts = g.length > 1 ? [[g[0]], g.slice(1)] : [g];
-          for (const p of parts) { const hp = tryPage(p); if (hp) out.push(hp); else p.forEach(d => { const o = { ...base, leftW: K.LEFT2 }; out.push(page({ ...o, days: [d] })); }); }
-        }
+        const put = (g) => {
+          let h = tryPage(g, false);
+          if (h) return out.push(h);
+          if (g.length === 1) return out.push(tryPage(g, true) || page({ ...base, leftW: K.LEFT, days: g }));
+          if (g.length > 2) { const r = tryPage(g.slice(1), false); if (r) { put([g[0]]); return out.push(r); } }
+          g.forEach(d => put([d]));
+        };
+        (days.length > 3 ? [days.slice(0, 3), days.slice(3)] : [days]).forEach(put);
       });
     }
     return out;
@@ -245,7 +256,7 @@ ${left}
       frame.contentDocument.querySelectorAll('.page').forEach(pg => {
         const R = pg.querySelector('.right'), nt = R.querySelector('.note').getBoundingClientRect(), ft = R.querySelector('.foot').getBoundingClientRect();
         const pxmm = pg.getBoundingClientRect().height / K.H, over = (nt.bottom - (ft.top - 1.5 * pxmm)) / pxmm;
-        if (over > 0) { const k = pg.dataset.key; extra[k] = (extra[k] || 0) + over * (1.3 + 0.3 * round) + 0.5; bad++; }
+        if (over > 0) { const k = pg.dataset.x; extra[k] = (extra[k] || 0) + over * (1.3 + 0.3 * round) + 0.5; bad++; }
       });
       if (!bad) break;
       pages = linePages(L, groupName, extra);
