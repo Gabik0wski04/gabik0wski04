@@ -171,7 +171,7 @@ ${left}
       }).join('') + '</tr>';
     });
     html += `</table>\n<div class="note">${notes.map(n => `<span class="x">${esc(n)}</span>`).join('')}</div>\n<span class="x foot">Rozkład jazdy ważny od ${dmy(o.validFrom)}</span>`;
-    o._fit = rh >= K.MINROW;
+    o._fit = rh >= K.MINROW; o._wrap = lines.some(n => n > 1);
     return html;
   }
   function noteLines(o) {
@@ -218,7 +218,7 @@ ${left}
           for (const lw of (ds.length <= 2 ? [K.LEFT2, K.LEFT] : [K.LEFT])) {
             if (!wrap && !dayLayout(ds, K.W - lw, 0.955).ok) continue;
             const o = { ...base, leftW: lw, days: ds }, html = page(o);
-            if (o._fit !== false) return html;
+            if (o._fit !== false && (wrap || !o._wrap)) return html;
           }
           return null;
         };
