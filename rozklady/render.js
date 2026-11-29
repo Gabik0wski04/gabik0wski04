@@ -63,6 +63,7 @@
     return out;
   }
 
+  const xkey = o => `${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}|${o.leftW}|${o.days.map(d => d.name).join('/')}`;
   // ---------- one page ----------
   function page(o) {
     const { L, kind, vid, cur, stops, days, picto } = o;
@@ -103,7 +104,7 @@
     // right: timetable
     const right = table(o, days, RW, top);
     const picSvg = picto ? A.picto[picto] : '';
-    return `<section class="page" data-key="${esc(L.h.id)}|${esc(vid)}|${curStop.id}" data-carrier="${esc(carrierShort(o.carrier))}" data-valid="${dmy(o.validFrom)}" style="--top:${f2(top)}mm;--L:${LW}mm">${picSvg}
+    return `<section class="page" data-key="${esc(L.h.id)}|${esc(vid)}|${curStop.id}" data-carrier="${esc(carrierShort(o.carrier))}" data-valid="${dmy(o.validFrom)}" data-x="${esc(xkey(o))}" style="--top:${f2(top)}mm;--L:${LW}mm">${picSvg}
 ${num}
 ${head}
 ${left}
@@ -147,7 +148,7 @@ ${left}
     const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
     const notes = noteLines(o);
     const reserve = 18.8 + 5.2 * notes.length;
-    const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[`${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}`]) || 0);
+    const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[xkey(o)]) || 0);
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
     let rh = Math.min(K.ROW, avail / units), k = rh / K.ROW;
     if (lines.some(n => n > 1)) {                       // would it fit in one line with the slightly smaller font of plain rows?
@@ -255,7 +256,7 @@ ${left}
       frame.contentDocument.querySelectorAll('.page').forEach(pg => {
         const R = pg.querySelector('.right'), nt = R.querySelector('.note').getBoundingClientRect(), ft = R.querySelector('.foot').getBoundingClientRect();
         const pxmm = pg.getBoundingClientRect().height / K.H, over = (nt.bottom - (ft.top - 1.5 * pxmm)) / pxmm;
-        if (over > 0) { const k = pg.dataset.key; extra[k] = (extra[k] || 0) + over * (1.3 + 0.3 * round) + 0.5; bad++; }
+        if (over > 0) { const k = pg.dataset.x; extra[k] = (extra[k] || 0) + over * (1.3 + 0.3 * round) + 0.5; bad++; }
       });
       if (!bad) break;
       pages = linePages(L, groupName, extra);
