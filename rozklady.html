@@ -67,7 +67,8 @@ async function load(){
 async function open1(id,group){
   $('#st').textContent=`Składanie linii ${id}…`;
   const L=await (await fetch(`rozklady/db/${FOLDER}/l/${encodeURIComponent(id)}.json`,{cache:'no-cache'})).json();
-  const pages=RZ.linePages(L,group);
+  const fr=document.createElement('iframe');fr.style.cssText='position:fixed;left:-4000px;top:0;width:1200px;height:900px';document.body.appendChild(fr);
+  let pages;try{pages=await RZ.buildChecked(L,group,fr)}finally{fr.remove()}
   CURNAME=`linia_${id}`;CURDOC=RZ.doc(`Linia ${id} – rozkłady przystankowe`,pages);
   $('#vt').textContent=`Linia ${id} – ${pages.length} rozkładów (${Math.ceil(pages.length/2)} kartek A4)`;
   $('#frame').srcdoc=CURDOC;$('#view').style.display='flex';$('#st').textContent='';

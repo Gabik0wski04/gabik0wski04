@@ -146,7 +146,7 @@ ${left}
     const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
     const notes = noteLines(o);
     const reserve = 18.8 + 5.2 * notes.length;
-    const avail = K.H - top - K.TH - reserve;
+    const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[`${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}`]) || 0);
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
     let rh = Math.min(K.ROW, avail / units);
     const k = rh / K.ROW, fs = k < 0.999 ? [K.HOUR_FS * k, K.MIN_FS * k] : null;
@@ -186,7 +186,7 @@ ${left}
   }
 
   // ---------- all pages of a line ----------
-  function linePages(L, groupName) {
+  function linePages(L, groupName, extra) {
     const kind = lineKind(L, groupName), out = [];
     for (const v of L.variants) {
       if (v.parentId != null) continue;
@@ -198,7 +198,7 @@ ${left}
         const tt = L.tt[`${vid}|${s.id}`]; if (!tt) return;
         const { days, legend } = parseDays(tt);
         if (!days.length) return;
-        const base = { L, kind, vid, cur: i, stops, picto, carrier: tt.cd || L.carrier, validFrom: tt.vf || L.h.validFrom, legend, desc: tt.desc };
+        const base = { extra, L, kind, vid, cur: i, stops, picto, carrier: tt.cd || L.carrier, validFrom: tt.vf || L.h.validFrom, legend, desc: tt.desc };
         // try: wider left strip for 1–2 days, then normal; if the table still does not fit, split the days over pages
         const tryPage = (ds) => {
           for (const lw of (ds.length <= 2 ? [K.LEFT2, K.LEFT] : [K.LEFT])) {
@@ -232,5 +232,24 @@ ${left}
   function doc(title, pages) {
     return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${A.css}</style></head><body>${sheets(pages)}<script>${A.fit}<\/script></body></html>`;
   }
-  window.RZ = { linePages, doc, sheets, variantStops };
+  // render in a hidden frame, measure, and rebuild the pages whose table runs into the footer
+  async function buildChecked(L, groupName, frame) {
+    let extra = {}, pages = linePages(L, groupName, extra);
+    for (let round = 0; round < 3; round++) {
+      frame.srcdoc = doc('x', pages);
+      await new Promise(r => frame.onload = r);
+      await (frame.contentDocument.fonts ? frame.contentDocument.fonts.ready : Promise.resolve());
+      await new Promise(r => setTimeout(r, 150));
+      let bad = 0;
+      frame.contentDocument.querySelectorAll('.page').forEach(pg => {
+        const R = pg.querySelector('.right'), nt = R.querySelector('.note').getBoundingClientRect(), ft = R.querySelector('.foot').getBoundingClientRect();
+        const pxmm = pg.getBoundingClientRect().height / K.H, over = (nt.bottom - (ft.top - 1.5 * pxmm)) / pxmm;
+        if (over > 0) { const k = pg.dataset.key; extra[k] = Math.max(extra[k] || 0, 0) + over + 0.5; bad++; }
+      });
+      if (!bad) break;
+      pages = linePages(L, groupName, extra);
+    }
+    return pages;
+  }
+  window.RZ = { linePages, doc, sheets, variantStops, buildChecked };
 })();
