@@ -151,9 +151,8 @@ ${left}
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
     let rh = Math.min(K.ROW, avail / units), k = rh / K.ROW;
     if (lines.some(n => n > 1)) {                       // would it fit in one line with the slightly smaller font of plain rows?
-      const r0 = Math.min(K.ROW, avail / hours.length), k0 = r0 / K.ROW;
-      const l0 = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS * k0) / Math.max(5, w[i] - 2.95)) : 1; })));
-      if (l0.every(n => n === 1)) { lines.fill(1); rh = r0; k = k0; }
+      let kn = 1; hours.forEach(h => days.forEach((d, i) => { const ms = byH[i][h] || []; if (ms.length) kn = Math.min(kn, (w[i] - 3.1) / minW(ms, K.MIN_FS)); }));
+      if (kn >= 0.95) { const k0 = Math.min(kn, avail / hours.length / K.ROW); lines.fill(1); rh = K.ROW * k0; k = k0; }
     }
     if (lines.some(n => n > 1)) {                       // wrapped hours: same font, lower rows if possible
       const LH = K.MIN_FS * 1.02 * 0.3528, one = LH + 0.7;
