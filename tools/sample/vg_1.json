@@ -1,0 +1,781 @@
+{
+ "children": [
+  {
+   "header": {
+    "id": "1-1",
+    "name": "Wzgórza Krzesławickie - Salwator",
+    "streets": "Kocmyrzowska - Bieńczycka - al. Pokoju - Grzegórzecka - Dietla - Starowiślna - Pl. Dominikański - Franciszkańska - Zwierzyniecka - Kościuszki"
+   },
+   "trace": []
+  }
+ ],
+ "elements": [
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 2924,
+     "name": "Wzgórza Krzesławickie 01",
+     "positions": [
+      {
+       "lat": 50.094595,
+       "lng": 20.064858
+      },
+      {
+       "lat": 50.09493,
+       "lng": 20.06459
+      },
+      {
+       "lat": 50.09588,
+       "lng": 20.06386
+      },
+      {
+       "lat": 50.09546,
+       "lng": 20.06545
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 0
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1585,
+     "name": "Jarzębiny 02",
+     "positions": [
+      {
+       "lat": 50.091985,
+       "lng": 20.061099
+      },
+      {
+       "lat": 50.09207,
+       "lng": 20.06025
+      },
+      {
+       "lat": 50.09191,
+       "lng": 20.06056
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 1
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1586,
+     "name": "Darwina 02",
+     "positions": [
+      {
+       "lat": 50.089452,
+       "lng": 20.058994
+      },
+      {
+       "lat": 50.09033,
+       "lng": 20.05981
+      },
+      {
+       "lat": 50.09038,
+       "lng": 20.05967
+      },
+      {
+       "lat": 50.09015,
+       "lng": 20.06024
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 2
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1587,
+     "name": "Wańkowicza 01",
+     "positions": [
+      {
+       "lat": 50.086978,
+       "lng": 20.04756
+      },
+      {
+       "lat": 50.0872,
+       "lng": 20.04765
+      },
+      {
+       "lat": 50.08687,
+       "lng": 20.04593
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 4
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1588,
+     "name": "Cienista 01",
+     "positions": [
+      {
+       "lat": 50.08539,
+       "lng": 20.03852
+      },
+      {
+       "lat": 50.08549,
+       "lng": 20.03917
+      },
+      {
+       "lat": 50.08565,
+       "lng": 20.03877
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 5
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1589,
+     "name": "Teatr Ludowy 01",
+     "positions": [
+      {
+       "lat": 50.082264,
+       "lng": 20.032708
+      },
+      {
+       "lat": 50.0813,
+       "lng": 20.0334
+      },
+      {
+       "lat": 50.08103,
+       "lng": 20.03406
+      },
+      {
+       "lat": 50.08207,
+       "lng": 20.032
+      },
+      {
+       "lat": 50.08221,
+       "lng": 20.03298
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 6
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 3168,
+     "name": "Rondo Kocmyrzowskie im. ks. Gorzelanego 02",
+     "positions": [
+      {
+       "lat": 50.07905,
+       "lng": 20.026486
+      },
+      {
+       "lat": 50.0788,
+       "lng": 20.0281
+      },
+      {
+       "lat": 50.07894,
+       "lng": 20.02608
+      },
+      {
+       "lat": 50.08035,
+       "lng": 20.02671
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 9
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 488,
+     "name": "Bieńczycka 01",
+     "positions": [
+      {
+       "lat": 50.075661,
+       "lng": 20.02044
+      },
+      {
+       "lat": 50.07645,
+       "lng": 20.02158
+      },
+      {
+       "lat": 50.07631,
+       "lng": 20.02198
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 10
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1145,
+     "name": "Rondo Czyżyńskie 04",
+     "positions": [
+      {
+       "lat": 50.072758,
+       "lng": 20.017068
+      },
+      {
+       "lat": 50.07246,
+       "lng": 20.01664
+      },
+      {
+       "lat": 50.07433,
+       "lng": 20.01857
+      },
+      {
+       "lat": 50.07382,
+       "lng": 20.01649
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 13
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1146,
+     "name": "Gałczyńskiego 02",
+     "positions": [
+      {
+       "lat": 50.069417,
+       "lng": 20.012742
+      },
+      {
+       "lat": 50.06881,
+       "lng": 20.01245
+      },
+      {
+       "lat": 50.06924,
+       "lng": 20.01303
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 14
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1147,
+     "name": "Rondo 308. Dywizjonu 02",
+     "positions": [
+      {
+       "lat": 50.067398,
+       "lng": 20.005374
+      },
+      {
+       "lat": 50.0682,
+       "lng": 20.00411
+      },
+      {
+       "lat": 50.06775,
+       "lng": 20.00458
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 15
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1148,
+     "name": "Ogród Doświadczeń 02",
+     "positions": [
+      {
+       "lat": 50.065502,
+       "lng": 19.996324
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 17
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 3169,
+     "name": "TAURON Arena Kraków Al. Pokoju 02",
+     "positions": [],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 18
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1150,
+     "name": "Dąbie 02",
+     "positions": [
+      {
+       "lat": 50.060709,
+       "lng": 19.979012
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 20
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1151,
+     "name": "Ofiar Dąbia 02",
+     "positions": [
+      {
+       "lat": 50.059629,
+       "lng": 19.976271
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 21
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1152,
+     "name": "Fabryczna 02",
+     "positions": [
+      {
+       "lat": 50.060251,
+       "lng": 19.971272
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 22
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1153,
+     "name": "Nullo 02",
+     "positions": [
+      {
+       "lat": 50.060173,
+       "lng": 19.967382
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 23
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1154,
+     "name": "Teatr Variété 02",
+     "positions": [
+      {
+       "lat": 50.058827,
+       "lng": 19.962374
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 24
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1852,
+     "name": "Rondo Grzegórzeckie 02",
+     "positions": [
+      {
+       "lat": 50.057552,
+       "lng": 19.957736
+      },
+      {
+       "lat": 50.057568055,
+       "lng": 19.9577425
+      },
+      {
+       "lat": 50.05771,
+       "lng": 19.95774
+      },
+      {
+       "lat": 50.05843,
+       "lng": 19.95924
+      },
+      {
+       "lat": 50.05689,
+       "lng": 19.95894
+      },
+      {
+       "lat": 50.05756,
+       "lng": 19.95775
+      },
+      {
+       "lat": 50.05833,
+       "lng": 19.95952
+      },
+      {
+       "lat": 50.05757,
+       "lng": 19.95774
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 27
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1853,
+     "name": "Hala Targowa 02",
+     "positions": [
+      {
+       "lat": 50.058681,
+       "lng": 19.948824
+      },
+      {
+       "lat": 50.058707222,
+       "lng": 19.948949444
+      },
+      {
+       "lat": 50.05864,
+       "lng": 19.94888
+      },
+      {
+       "lat": 50.05868,
+       "lng": 19.94866
+      },
+      {
+       "lat": 50.05883,
+       "lng": 19.94892
+      },
+      {
+       "lat": 50.05834,
+       "lng": 19.94779
+      },
+      {
+       "lat": 50.0587,
+       "lng": 19.94895
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 29
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1854,
+     "name": "Starowiślna 04",
+     "positions": [
+      {
+       "lat": 50.057259,
+       "lng": 19.946028
+      },
+      {
+       "lat": 50.05723,
+       "lng": 19.94609
+      },
+      {
+       "lat": 50.05743,
+       "lng": 19.94576
+      },
+      {
+       "lat": 50.05726,
+       "lng": 19.94603
+      },
+      {
+       "lat": 50.05672,
+       "lng": 19.94604
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 30
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1179,
+     "name": "Poczta Główna 02",
+     "positions": [
+      {
+       "lat": 50.059228,
+       "lng": 19.942532
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 32
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1410,
+     "name": "Plac Wszystkich Świętych 01",
+     "positions": [
+      {
+       "lat": 50.059127,
+       "lng": 19.93837
+      },
+      {
+       "lat": 50.059144444,
+       "lng": 19.938336388
+      },
+      {
+       "lat": 50.05914,
+       "lng": 19.93834
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 34
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1411,
+     "name": "Filharmonia 01",
+     "positions": [
+      {
+       "lat": 50.059032,
+       "lng": 19.93387
+      },
+      {
+       "lat": 50.059150833,
+       "lng": 19.934141111
+      },
+      {
+       "lat": 50.05915,
+       "lng": 19.93414
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 36
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1855,
+     "name": "Jubilat 01",
+     "positions": [
+      {
+       "lat": 50.055555,
+       "lng": 19.92821
+      },
+      {
+       "lat": 50.055575,
+       "lng": 19.928201111
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 38
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1856,
+     "name": "Komorowskiego 01",
+     "positions": [
+      {
+       "lat": 50.053569,
+       "lng": 19.922364
+      },
+      {
+       "lat": 50.053624166,
+       "lng": 19.922374444
+      },
+      {
+       "lat": 50.05338,
+       "lng": 19.92189
+      },
+      {
+       "lat": 50.05362,
+       "lng": 19.92237
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 40
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1857,
+     "name": "Salwator 03",
+     "positions": [
+      {
+       "lat": 50.05263,
+       "lng": 19.917403
+      },
+      {
+       "lat": 50.05266,
+       "lng": 19.917475555
+      },
+      {
+       "lat": 50.05272,
+       "lng": 19.91503
+      },
+      {
+       "lat": 50.05312,
+       "lng": 19.91661
+      },
+      {
+       "lat": 50.05266,
+       "lng": 19.91748
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 41
+   }
+  },
+  {
+   "element": [
+    "Stop",
+    {
+     "id": 1858,
+     "name": "Salwator 01",
+     "positions": [
+      {
+       "lat": 50.052805,
+       "lng": 19.913682
+      },
+      {
+       "lat": 50.052553888,
+       "lng": 19.914275833
+      },
+      {
+       "lat": 50.05272,
+       "lng": 19.91503
+      },
+      {
+       "lat": 50.05312,
+       "lng": 19.91661
+      }
+     ],
+     "onDemand": false
+    }
+   ],
+   "variants": {
+    "1-1": 42
+   }
+  }
+ ]
+}
