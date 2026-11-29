@@ -19,7 +19,7 @@ def find(n):
 for n in ['1','240']:
     x=find(n);json.dump(x,open(f'tools/sample/line_{n}.json','w'),ensure_ascii=False,indent=1,default=dflt)
     try:
-        v=x['variants'][0]; vid=v.get('id') or v.get('variantId')
+        v=x['variants'][0]; vid=v['header']['id']
         vg=get(f'schedule/variantGroup/{vid}?scheduleId={sid}');json.dump(vg,open(f'tools/sample/vg_{n}.json','w'),ensure_ascii=False,indent=1,default=dflt)
         el=[e for e in vg.get('elements',[]) if e.get('type')=='Stop']
         if not el:
