@@ -14,6 +14,8 @@
   const K = { W: 194, H: 280, NUMH: 35.3, LEFT: 57, LEFT2: 71.3, HCOL: 8.5, TH: 10.9, ROW: 9.32, MINROW: 6.6,
     TRASA_FS: 16.4, TRASA_LH: 5.87, MIN_FS: 23, HOUR_FS: 24.4, HEAD_FS: 20, NOTE_FS: 16.3, NOTE_LH: 6.44, MAXSTOPS: 20 };
 
+  // the platform number and NŻ stay on the line of the last word
+  const glue = h => h.replace(/ (\d\d)( NŻ)?$/, (m, a, b) => '&nbsp;' + a + (b ? '&nbsp;NŻ' : '')).replace(/ NŻ$/, '&nbsp;NŻ');
   const stripQuotes = n => n.replace(/["„”]/g, '');
   const carrierShort = c => { const n = (c && (c.namePl || c.nameEn)) || ''; return /mobilis/i.test(n) ? 'Mobilis sp. z o.o.' : 'MPK S.A. w Krakowie'; };
   const carrierInfo = c => { const d = (c && c.descriptionPl) || ''; if (!/mobilis/i.test((c && c.namePl) || '')) return ''; const m = d.match(/(\+?48)?\s*([\d ]{9,})/); return m ? 'Infolinia - ' + m[2].trim() : ''; };
@@ -89,7 +91,7 @@
       const cls = ['st', x.i === cur ? 'cur' : '', isFirst ? 'first' : '', isLast ? 'last' : '', s.nz ? 'nz' : ''].filter(Boolean).join(' ');
       const t = x.i > cur ? String(s.t - t0) : '';
       const du = prev === 'ell' ? 'du dt' : 'du', dl = next === 'ell' ? 'dl dt' : 'dl';
-      rows += `<div class="${cls}" style="min-height:5.750mm;--c:2.875mm"><span class="t">${t}</span><span class="${du}"></span><span class="${dl}"></span><span class="o"></span><div class="n"><span>${esc(stripQuotes(isLast && x.i === stops.length - 1 ? s.name.replace(/ \d\d$/, '') : s.name))}${s.nz ? ' NŻ' : ''}</span></div></div>`;
+      rows += `<div class="${cls}" style="min-height:5.750mm;--c:2.875mm"><span class="t">${t}</span><span class="${du}"></span><span class="${dl}"></span><span class="o"></span><div class="n"><span>${glue(esc(stripQuotes(isLast && x.i === stops.length - 1 ? s.name.replace(/ \d\d$/, '') : s.name) + (s.nz ? ' NŻ' : '')))}</span></div></div>`;
     });
     const num = kind.label
       ? `<div class="num lab"><span class="x">${esc(L.h.id)}</span><span class="lbl" style="color:${kind.label[1]}">${kind.label[0]}</span></div>`
