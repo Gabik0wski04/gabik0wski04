@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rozkłady jazdy do druku</title>
+<style>
+:root{--bg:#0f1318;--panel:#171c23;--line:#262d38;--text:#e8ecf2;--mute:#8b95a5;--acc:#e2334a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{padding:16px 18px 6px}
+h1{margin:0;font-size:22px}
+.sub{color:var(--mute);font-size:14px;margin-top:4px}
+a{color:#9db7ff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 18px}
+.chip{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 13px;font-size:14px;cursor:pointer;text-decoration:none}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.grp{padding:4px 18px 10px}
+.grp h2{font-size:15px;color:var(--mute);font-weight:600;margin:12px 0 8px}
+.lines{display:flex;flex-wrap:wrap;gap:6px}
+.ln{min-width:52px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 8px;font-weight:700;cursor:pointer;color:var(--text)}
+.ln.tram{border-color:#3b5bb5}.ln:hover{border-color:var(--acc)}
+#view{display:none;position:fixed;inset:0;background:#2b2f35;flex-direction:column;z-index:5}
+#view .top{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#171c23;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#view .top .t{font-weight:700;margin-right:auto}
+#frame{flex:1;border:0;width:100%;background:#888}
+#st{color:var(--mute);font-size:14px;padding:4px 18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rozkłady jazdy do druku</h1>
+  <div class="sub">Dane prosto ze strony MPK, aktualizowane codziennie. Rozkłady A5, po dwa na kartce A4. <a href="./">← wróć do zapowiedzi</a></div>
+</header>
+<div class="bar" id="dates"></div>
+<div id="st">Wczytywanie…</div>
+<div id="groups"></div>
+<div id="view"><div class="top"><span class="t" id="vt"></span><button class="chip" id="vprint">🖨 Drukuj</button><button class="chip" id="vdl">⬇ Pobierz HTML</button><button class="chip" id="vclose">✕ Zamknij</button></div><iframe id="frame" title="Rozkład"></iframe></div>
+<script src="rozklady/assets.js"></script>
+<script src="rozklady/render.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let IDX=null,FOLDER=null,LINES=null,CURDOC='',CURNAME='';
+async function init(){
+  try{IDX=await (await fetch('rozklady/db/index.json',{cache:'no-cache'})).json()}catch(e){$('#st').textContent='Rozkłady nie są jeszcze pobrane – pierwsze pobieranie ze strony MPK trwa, zajrzyj za kilkanaście minut.';return}
+  const h=decodeURIComponent(location.hash.slice(1));
+  FOLDER=IDX.schedules.some(s=>s.folder===h)?h:IDX.current;
+  dates();await load();
+}
+function dates(){
+  const cur=IDX.current,arch=IDX.schedules.filter(s=>s.folder!==cur);
+  $('#dates').innerHTML=`<button class="chip ${FOLDER===cur?'on':''}" data-f="${esc(cur)}">Aktualne (od ${esc(cur)})</button>`+
+    (arch.length?`<span class="sub" style="margin:0 4px">Archiwum / inne:</span>`+arch.map(s=>`<button class="chip ${FOLDER===s.folder?'on':''}" data-f="${esc(s.folder)}">${esc(s.folder)}</button>`).join(''):'');
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{FOLDER=b.dataset.f;location.hash=FOLDER===IDX.current?'':FOLDER;dates();await load()});
+}
+async function load(){
+  $('#st').textContent='Wczytywanie…';
+  LINES=await (await fetch(`rozklady/db/${FOLDER}/lines.json`,{cache:'no-cache'})).json();
+  const kindName=g=>(g.kind==='tramLines'?'Tramwaje':'Autobusy')+(g.name?' – '+g.name:'');
+  $('#groups').innerHTML=LINES.groups.map((g,gi)=>`<div class="grp"><h2>${esc(kindName(g))}</h2><div class="lines">${g.lines.map(l=>`<button class="ln ${g.kind==='tramLines'?'tram':''}" data-l="${esc(l)}" data-g="${gi}">${esc(l)}</button>`).join('')}</div></div>`).join('');
+  document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>open1(b.dataset.l,LINES.groups[+b.dataset.g].name));
+  const s=IDX.schedules.find(x=>x.folder===FOLDER);
+  $('#st').textContent=`Rozkład MPK ${s?s.name:''} – ${LINES.groups.reduce((a,g)=>a+g.lines.length,0)} linii. Kliknij linię, żeby złożyć jej rozkłady przystankowe.`;
+}
+async function open1(id,group){
+  $('#st').textContent=`Składanie linii ${id}…`;
+  const L=await (await fetch(`rozklady/db/${FOLDER}/l/${encodeURIComponent(id)}.json`,{cache:'no-cache'})).json();
+  const pages=RZ.linePages(L,group);
+  CURNAME=`linia_${id}`;CURDOC=RZ.doc(`Linia ${id} – rozkłady przystankowe`,pages);
+  $('#vt').textContent=`Linia ${id} – ${pages.length} rozkładów (${Math.ceil(pages.length/2)} kartek A4)`;
+  $('#frame').srcdoc=CURDOC;$('#view').style.display='flex';$('#st').textContent='';
+}
+$('#vclose').onclick=()=>{$('#view').style.display='none';$('#frame').srcdoc=''};
+$('#vprint').onclick=()=>$('#frame').contentWindow.print();
+$('#vdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CURDOC],{type:'text/html'}));a.download=CURNAME+'.html';a.click()};
+init();
+</script>
+</body>
+</html>
