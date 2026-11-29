@@ -1,0 +1,41 @@
+{
+ "header": {
+  "id": "240",
+  "vehicle": "Bus",
+  "colors": {
+   "cardColor": "#FFFFFF",
+   "textColor": "#000000",
+   "cardHeaderColor": "#00246A",
+   "borderColor": "#1C3D8F",
+   "applyOpacity": false
+  },
+  "suitableForDisabled": true,
+  "detour": false,
+  "suspended": false,
+  "validFrom": "2026-08-22"
+ },
+ "variants": [
+  {
+   "header": {
+    "id": "240-1",
+    "name": "Krowodrza Górka P+R - Pękowice Ojcowska",
+    "streets": "Krowoderskich Zuchów - Batalionu \"Skała\" AK - Wyki - Władysława Łokietka - Na Zielonki - Pękowice ul. Jurajska - Pękowice ul. Ojcowska"
+   },
+   "parentId": null
+  },
+  {
+   "header": {
+    "id": "240-2",
+    "name": "Pękowice Ojcowska - Krowodrza Górka P+R",
+    "streets": "Pękowice ul. Ojcowska - Pękowice ul. Jurajska - Na Zielonki - Władysława Łokietka - Pachońskiego - Wyki - Krowoderskich Zuchów - Ździebły-Danowskiego - Krowoderskich Zuchów"
+   },
+   "parentId": null
+  }
+ ],
+ "carrier": {
+  "namePl": "Miejskie Przedsiębiorstwo Komunikacyjne S. A. w Krakowie",
+  "nameEn": "MPK Kraków",
+  "descriptionPl": "Infolinia MPK +48 607 600 070",
+  "descriptionEn": "Infolinia MPK +48 607 600 070"
+ }
+}
