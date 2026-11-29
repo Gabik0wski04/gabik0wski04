@@ -117,18 +117,18 @@ ${left}
   }
   // minutes text width for one hour row ("05 20A 35")
   const minW = (ms, fs) => ms.reduce((a, m) => a + tw(m.v, fs) + (m.s ? tw(m.s, fs * 0.55) : 0), 0) + Math.max(0, ms.length - 1) * tw(' ', fs);
-  function dayLayout(days, RW) {
-    // every day: header text width and the widest hour row
+  function dayLayout(days, RW, kf = 1) {
+    // every day: header text width and the widest hour row (kf: minutes font scale)
     const need = days.map(d => {
       const hw = tw(d.name, K.HEAD_FS, true) + 4;
-      const mw = Math.max(0, ...d.rows.map(r => minW(r.m, K.MIN_FS))) + 2.95 + 1.2;
+      const mw = Math.max(0, ...d.rows.map(r => minW(r.m, K.MIN_FS * kf))) + 2.95 + 1.2;
       return { hw, mw, min: Math.max(hw - K.HCOL, 12) };
     });
     const avail = RW - K.HCOL * days.length;
     const want = need.map(n => Math.max(n.min, n.mw));
     const sum = want.reduce((a, b) => a + b, 0);
     let w;
-    if (sum <= avail) { const extra = (avail - sum) / days.length; w = want.map(x => x + extra); }
+    if (sum <= avail) { const eq = avail / days.length; w = want.every(x => x <= eq) ? want.map(() => eq) : want.map(x => x + (avail - sum) / days.length); }
     else {                                   // not enough room: header minimum, the rest shared by need
       const base = need.map(n => n.min), rest = avail - base.reduce((a, b) => a + b, 0);
       const over = want.map((x, i) => Math.max(0, x - base[i])), os = over.reduce((a, b) => a + b, 0) || 1;
@@ -137,7 +137,7 @@ ${left}
     return { w, ok: sum <= avail };
   }
   function table(o, days, RW, top) {
-    const { w } = dayLayout(days, RW);
+    const { w } = dayLayout(days, RW, 0.955);
     const hours = []; let h0 = 99, h1 = -1;
     days.forEach(d => d.rows.forEach(r => { if (r.m.length) { h0 = Math.min(h0, r.h); h1 = Math.max(h1, r.h); } }));
     if (h1 < 0) { h0 = 5; h1 = 5; }
@@ -150,6 +150,11 @@ ${left}
     const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[`${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}`]) || 0);
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
     let rh = Math.min(K.ROW, avail / units), k = rh / K.ROW;
+    if (lines.some(n => n > 1)) {                       // would it fit in one line with the slightly smaller font of plain rows?
+      const r0 = Math.min(K.ROW, avail / hours.length), k0 = r0 / K.ROW;
+      const l0 = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS * k0) / Math.max(5, w[i] - 2.95)) : 1; })));
+      if (l0.every(n => n === 1)) { lines.fill(1); rh = r0; k = k0; }
+    }
     if (lines.some(n => n > 1)) {                       // wrapped hours: same font, lower rows if possible
       const LH = K.MIN_FS * 1.02 * 0.3528, one = LH + 0.7;
       const wrapped = lines.reduce((a, n) => a + (n > 1 ? n * LH + 0.7 : 0), 0), singles = lines.filter(n => n === 1).length;
@@ -211,7 +216,7 @@ ${left}
         // only a single-day page may wrap minutes into a second line (font stays, rows get lower)
         const tryPage = (ds, wrap) => {
           for (const lw of (ds.length <= 2 ? [K.LEFT2, K.LEFT] : [K.LEFT])) {
-            if (!wrap && !dayLayout(ds, K.W - lw).ok) continue;
+            if (!wrap && !dayLayout(ds, K.W - lw, 0.955).ok) continue;
             const o = { ...base, leftW: lw, days: ds }, html = page(o);
             if (o._fit !== false) return html;
           }
