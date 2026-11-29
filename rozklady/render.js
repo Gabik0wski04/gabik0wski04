@@ -149,8 +149,14 @@ ${left}
     const reserve = 18.8 + 5.2 * notes.length;
     const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[`${o.L.h.id}|${o.vid}|${o.stops[o.cur].id}`]) || 0);
     const units = lines.reduce((a, b) => a + (b === 1 ? 1 : 0.72 * b + 0.28), 0);
-    let rh = Math.min(K.ROW, avail / units);
-    const k = rh / K.ROW, fs = k < 0.999 ? [K.HOUR_FS * k, K.MIN_FS * k] : null;
+    let rh = Math.min(K.ROW, avail / units), k = rh / K.ROW;
+    if (lines.some(n => n > 1)) {                       // wrapped hours: same font, lower rows if possible
+      const LH = K.MIN_FS * 1.02 * 0.3528, one = LH + 0.7;
+      const wrapped = lines.reduce((a, n) => a + (n > 1 ? n * LH + 0.7 : 0), 0), singles = lines.filter(n => n === 1).length;
+      const r1 = singles ? (avail - wrapped) / singles : K.ROW;
+      if (r1 >= one) { rh = Math.min(K.ROW, r1); k = 1; }
+    }
+    const fs = k < 0.999 ? [K.HOUR_FS * k, K.MIN_FS * k] : null;
     const st = fs ? (i => `font-size:${f2(fs[i])}pt;`) : (() => '');
     let html = `<table class="tt"><colgroup>${days.map((d, i) => `<col style="width:${K.HCOL}mm"><col style="width:${f2(w[i])}mm">`).join('')}</colgroup><tr>${days.map(d => `<th colspan="2"><span class="x">${esc(d.name)}</span></th>`).join('')}</tr>`;
     hours.forEach(h => {
@@ -200,25 +206,25 @@ ${left}
         const { days, legend } = parseDays(tt);
         if (!days.length) return;
         const base = { extra, L, kind, vid, cur: i, stops, picto, carrier: tt.cd || L.carrier, validFrom: tt.vf || L.h.validFrom, legend, desc: tt.desc };
-        // try: wider left strip for 1–2 days, then normal; if the table still does not fit, split the days over pages
-        const tryPage = (ds) => {
+        // rules (as in the reference set): all days on one page only if every hour fits in ONE line;
+        // otherwise split the days (weekdays alone, the rest together, then each alone);
+        // only a single-day page may wrap minutes into a second line (font stays, rows get lower)
+        const tryPage = (ds, wrap) => {
           for (const lw of (ds.length <= 2 ? [K.LEFT2, K.LEFT] : [K.LEFT])) {
-            const o = { ...base, leftW: lw };
-            if (lw === K.LEFT2 && !dayLayout(ds, K.W - lw).ok) continue;
-            const html = page({ ...o, days: ds });
+            if (!wrap && !dayLayout(ds, K.W - lw).ok) continue;
+            const o = { ...base, leftW: lw, days: ds }, html = page(o);
             if (o._fit !== false) return html;
-            const o2 = { ...o, days: ds }; const h2 = page(o2); if (o2._fit !== false) return h2;
           }
           return null;
         };
-        const groups = days.length > 3 ? [days.slice(0, 3), days.slice(3)] : [days];
-        for (const g of groups) {
-          let h = tryPage(g);
-          if (h) { out.push(h); continue; }
-          // split: first day alone, the rest together (or each alone)
-          const parts = g.length > 1 ? [[g[0]], g.slice(1)] : [g];
-          for (const p of parts) { const hp = tryPage(p); if (hp) out.push(hp); else p.forEach(d => { const o = { ...base, leftW: K.LEFT2 }; out.push(page({ ...o, days: [d] })); }); }
-        }
+        const put = (g) => {
+          let h = tryPage(g, false);
+          if (h) return out.push(h);
+          if (g.length === 1) return out.push(tryPage(g, true) || page({ ...base, leftW: K.LEFT, days: g }));
+          if (g.length > 2) { const r = tryPage(g.slice(1), false); if (r) { put([g[0]]); return out.push(r); } }
+          g.forEach(d => put([d]));
+        };
+        (days.length > 3 ? [days.slice(0, 3), days.slice(3)] : [days]).forEach(put);
       });
     }
     return out;
