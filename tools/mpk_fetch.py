@@ -18,7 +18,7 @@ def get(p, tries=12):
             r = urllib.request.urlopen(urllib.request.Request(B + p, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/cbor'}), timeout=60)
             return cbor2.loads(r.read())
         except urllib.error.HTTPError as e:
-            if t == tries - 1: raise
+            if t == tries - 1 or e.code in (400, 403, 404): raise
             if e.code == 429:                      # too many requests: wait and slow everybody down
                 wait = float(e.headers.get('Retry-After') or 20 + 10 * t)
                 with _lock: _next[0] = max(_next[0], time.time() + wait)
