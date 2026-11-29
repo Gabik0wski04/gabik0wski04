@@ -89,7 +89,7 @@
       const cls = ['st', x.i === cur ? 'cur' : '', isFirst ? 'first' : '', isLast ? 'last' : '', s.nz ? 'nz' : ''].filter(Boolean).join(' ');
       const t = x.i > cur ? String(s.t - t0) : '';
       const du = prev === 'ell' ? 'du dt' : 'du', dl = next === 'ell' ? 'dl dt' : 'dl';
-      rows += `<div class="${cls}" style="min-height:5.750mm;--c:2.875mm"><span class="t">${t}</span><span class="${du}"></span><span class="${dl}"></span><span class="o"></span><div class="n"><span>${esc(stripQuotes(s.name))}${s.nz ? ' NŻ' : ''}</span></div></div>`;
+      rows += `<div class="${cls}" style="min-height:5.750mm;--c:2.875mm"><span class="t">${t}</span><span class="${du}"></span><span class="${dl}"></span><span class="o"></span><div class="n"><span>${esc(stripQuotes(isLast && x.i === stops.length - 1 ? s.name.replace(/ \d\d$/, '') : s.name))}${s.nz ? ' NŻ' : ''}</span></div></div>`;
     });
     const num = kind.label
       ? `<div class="num lab"><span class="x">${esc(L.h.id)}</span><span class="lbl" style="color:${kind.label[1]}">${kind.label[0]}</span></div>`
