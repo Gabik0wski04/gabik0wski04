@@ -1,0 +1,277 @@
+{
+ "departureId": {
+  "variantId": "240-1",
+  "stopId": 127
+ },
+ "timetables": [
+  {
+   "dayName": "Dni powszednie",
+   "isInEffect": false,
+   "rows": [
+    {
+     "hour": 5,
+     "minutes": [
+      "30"
+     ]
+    },
+    {
+     "hour": 6,
+     "minutes": [
+      "51"
+     ]
+    },
+    {
+     "hour": 8,
+     "minutes": [
+      "01"
+     ]
+    },
+    {
+     "hour": 9,
+     "minutes": [
+      "11"
+     ]
+    },
+    {
+     "hour": 10,
+     "minutes": [
+      "31"
+     ]
+    },
+    {
+     "hour": 11,
+     "minutes": [
+      "44"
+     ]
+    },
+    {
+     "hour": 12,
+     "minutes": [
+      "58"
+     ]
+    },
+    {
+     "hour": 13,
+     "minutes": [
+      "58"
+     ]
+    },
+    {
+     "hour": 15,
+     "minutes": [
+      "13"
+     ]
+    },
+    {
+     "hour": 16,
+     "minutes": [
+      "28"
+     ]
+    },
+    {
+     "hour": 17,
+     "minutes": [
+      "35"
+     ]
+    },
+    {
+     "hour": 19,
+     "minutes": [
+      "05"
+     ]
+    },
+    {
+     "hour": 20,
+     "minutes": [
+      "15"
+     ]
+    },
+    {
+     "hour": 21,
+     "minutes": [
+      "33"
+     ]
+    }
+   ],
+   "legend": []
+  },
+  {
+   "dayName": "Soboty",
+   "isInEffect": false,
+   "rows": [
+    {
+     "hour": 6,
+     "minutes": [
+      "03"
+     ]
+    },
+    {
+     "hour": 7,
+     "minutes": [
+      "18"
+     ]
+    },
+    {
+     "hour": 8,
+     "minutes": [
+      "48"
+     ]
+    },
+    {
+     "hour": 9,
+     "minutes": [
+      "58"
+     ]
+    },
+    {
+     "hour": 11,
+     "minutes": [
+      "28"
+     ]
+    },
+    {
+     "hour": 12,
+     "minutes": [
+      "43"
+     ]
+    },
+    {
+     "hour": 14,
+     "minutes": [
+      "08"
+     ]
+    },
+    {
+     "hour": 15,
+     "minutes": [
+      "33"
+     ]
+    },
+    {
+     "hour": 16,
+     "minutes": [
+      "43"
+     ]
+    },
+    {
+     "hour": 18,
+     "minutes": [
+      "13"
+     ]
+    },
+    {
+     "hour": 19,
+     "minutes": [
+      "23"
+     ]
+    },
+    {
+     "hour": 20,
+     "minutes": [
+      "54"
+     ]
+    },
+    {
+     "hour": 22,
+     "minutes": [
+      "04"
+     ]
+    }
+   ],
+   "legend": []
+  },
+  {
+   "dayName": "Święta",
+   "isInEffect": true,
+   "rows": [
+    {
+     "hour": 6,
+     "minutes": [
+      "03"
+     ]
+    },
+    {
+     "hour": 7,
+     "minutes": [
+      "18"
+     ]
+    },
+    {
+     "hour": 8,
+     "minutes": [
+      "48"
+     ]
+    },
+    {
+     "hour": 9,
+     "minutes": [
+      "58"
+     ]
+    },
+    {
+     "hour": 11,
+     "minutes": [
+      "28"
+     ]
+    },
+    {
+     "hour": 12,
+     "minutes": [
+      "43"
+     ]
+    },
+    {
+     "hour": 14,
+     "minutes": [
+      "08"
+     ]
+    },
+    {
+     "hour": 15,
+     "minutes": [
+      "33"
+     ]
+    },
+    {
+     "hour": 16,
+     "minutes": [
+      "43"
+     ]
+    },
+    {
+     "hour": 18,
+     "minutes": [
+      "13"
+     ]
+    },
+    {
+     "hour": 19,
+     "minutes": [
+      "23"
+     ]
+    },
+    {
+     "hour": 20,
+     "minutes": [
+      "54"
+     ]
+    },
+    {
+     "hour": 22,
+     "minutes": [
+      "04"
+     ]
+    }
+   ],
+   "legend": []
+  }
+ ],
+ "description": "",
+ "validFrom": "2026-08-22",
+ "carrierDescription": {
+  "namePl": "Miejskie Przedsiębiorstwo Komunikacyjne S. A. w Krakowie",
+  "nameEn": "MPK Kraków",
+  "descriptionPl": "Infolinia MPK +48 607 600 070",
+  "descriptionEn": "Infolinia MPK +48 607 600 070"
+ }
+}
