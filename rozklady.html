@@ -36,8 +36,10 @@ a{color:#9db7ff}
 <div id="st">Wczytywanie…</div>
 <div id="groups"></div>
 <div id="view"><div class="top"><span class="t" id="vt"></span><button class="chip" id="vprint">🖨 Drukuj</button><button class="chip" id="vdl">⬇ Pobierz HTML</button><button class="chip" id="vclose">✕ Zamknij</button></div><iframe id="frame" title="Rozkład"></iframe></div>
-<script src="rozklady/assets.js"></script>
-<script src="rozklady/render.js"></script>
+<script>
+// always the newest renderer (no stale browser cache)
+const loadJS=src=>new Promise((r,j)=>{const x=document.createElement('script');x.src=src+'?v='+Date.now();x.onload=r;x.onerror=j;document.head.appendChild(x)});
+</script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -76,7 +78,7 @@ async function open1(id,group){
 $('#vclose').onclick=()=>{$('#view').style.display='none';$('#frame').srcdoc=''};
 $('#vprint').onclick=()=>$('#frame').contentWindow.print();
 $('#vdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CURDOC],{type:'text/html'}));a.download=CURNAME+'.html';a.click()};
-init();
+loadJS('rozklady/assets.js').then(()=>loadJS('rozklady/render.js')).then(init);
 </script>
 </body>
 </html>
