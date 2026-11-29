@@ -77,7 +77,8 @@
     const trasaW = RW - 3.9 - 3;
     const trasaLines = Math.max(1, wrapCount(trasaTxt, K.TRASA_FS, trasaW));
     const top = Math.max(35.3, 12.2 + K.TRASA_LH * trasaLines);
-    const code = (A.codes && A.codes[String(curStop.id)]) || '';
+    const KR = (window.RZ_KODY && window.RZ_KODY.r) || {}, KA = (window.RZ_KODY && window.RZ_KODY.a) || {};
+    const code = KR[String(curStop.name).replace(/\u00a0/g, ' ')] || KR[String(curStop.id)] || (A.codes && A.codes[String(curStop.id)]) || KA[String(curStop.id)] || '';
     const head = `<div class="head"><span class="x stopname">${esc(curStop.name)}${curStop.nz ? ' NŻ' : ''}</span><span class="x code">${esc(code)}</span><div class="trasa"><b>TRASA:</b> ${esc(first.toUpperCase()).replace(/ /g, '&nbsp;')} - ${v.streets ? esc(v.streets) + ' - ' : ''}${esc(last.toUpperCase()).replace(/ /g, '&nbsp;')}</div></div>`;
     // left: stops
     const win = stopWindow(stops, cur), t0 = curStop.t;

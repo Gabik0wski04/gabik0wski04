@@ -46,6 +46,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let IDX=null,FOLDER=null,LINES=null,CURDOC='',CURNAME='';
 async function init(){
+  const j=u=>fetch(u,{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+  window.RZ_KODY={a:await j('rozklady/db/kody.json'),r:await j('rozklady/kody-reczne.json')};
   try{IDX=await (await fetch('rozklady/db/index.json',{cache:'no-cache'})).json()}catch(e){$('#st').textContent='Rozkłady nie są jeszcze pobrane – pierwsze pobieranie ze strony MPK trwa, zajrzyj za kilkanaście minut.';return}
   const h=decodeURIComponent(location.hash.slice(1));
   FOLDER=IDX.schedules.some(s=>s.folder===h)?h:IDX.current;
