@@ -21,10 +21,15 @@ for n in ['1','240']:
     try:
         v=x['variants'][0]; vid=v['header']['id']
         vg=get(f'schedule/variantGroup/{vid}?scheduleId={sid}');json.dump(vg,open(f'tools/sample/vg_{n}.json','w'),ensure_ascii=False,indent=1,default=dflt)
-        el=[e for e in vg.get('elements',[]) if e.get('type')=='Stop']
-        if not el:
-            for k,vv in vg.items():
-                if isinstance(vv,list) and vv and isinstance(vv[0],dict) and 'type' in vv[0]: el=[e for e in vv if e.get('type')=='Stop'];break
-        eid=el[0].get('id') or el[0].get('elementId')
+        el=[e['element'][1] for e in vg['elements'] if e['element'][0]=='Stop']
+        eid=el[0]['id']
+        for k,e in enumerate(vg['elements'][:40]):
+            if e['element'][0]!='Stop': print('ELEM',n,k,json.dumps(e,ensure_ascii=False,default=dflt)[:300])
         st=get(f'schedule/variant/{vid}/{eid}?scheduleId={sid}');json.dump(st,open(f'tools/sample/stop_{n}.json','w'),ensure_ascii=False,indent=1,default=dflt)
     except Exception as e: print('ERR',n,repr(e))
+
+# czynaczas probe
+for u in ['https://czynaczas.pl/','https://czynaczas.pl/api/krakow/stops']:
+    try:
+        r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=30);b=r.read();print('CZ',u,r.status,len(b),b[:300])
+    except Exception as e: print('CZ',u,'ERR',e)
