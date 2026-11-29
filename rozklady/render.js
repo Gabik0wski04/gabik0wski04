@@ -145,7 +145,7 @@ ${left}
     for (let h = h0; h <= h1; h++) hours.push(h);
     const byH = days.map(d => { const m = {}; d.rows.forEach(r => m[r.h] = r.m); return m; });
     // lines needed per hour (minutes wrapping in a narrow column)
-    const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
+    const lines = hours.map(h => Math.max(1, ...days.map((d, i) => { const ms = byH[i][h] || []; return ms.length ? Math.ceil(1.02 * minW(ms, K.MIN_FS) / Math.max(5, w[i] - 2.95)) : 1; })));
     const notes = noteLines(o);
     const reserve = 18.8 + 5.2 * notes.length;
     const avail = K.H - top - K.TH - reserve - ((o.extra && o.extra[xkey(o)]) || 0);
