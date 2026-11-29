@@ -12,10 +12,12 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - run: pip install cbor2
-      - run: python3 tools/mpk_fetch.py
       - run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
+          pip install cbor2
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@users.noreply.github.com"
+      - run: python3 tools/mpk_fetch.py
+      - if: always()
+        run: |
           git add rozklady/db
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)
