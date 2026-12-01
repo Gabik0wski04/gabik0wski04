@@ -177,7 +177,7 @@
 
   // LED destination display in the user's LED font: line number fixed, direction text scrolls
   function drawLED(c, num, text, neg, t) {
-    const y0 = 110, bh = 150, fs = 118, base = y0 + bh / 2 + fs * 0.33;
+    const y0 = 270, bh = 150, fs = 118, base = y0 + bh / 2 + fs * 0.33;
     c.fillStyle = '#050505'; c.fillRect(0, y0, W, bh);
     c.save(); c.beginPath(); c.rect(0, y0, W, bh); c.clip();
     c.font = `${fs}px Linia, monospace`; c.textBaseline = 'alphabetic'; c.textAlign = 'left';
@@ -395,7 +395,7 @@
       container: ui.md, style: (window.Film && Film.styleOverride) || STYLES[ui.style], interactive: false,
       attributionControl: false, pixelRatio: 2, fadeDuration: 0,
       canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-      bounds: b, fitBoundsOptions: { padding: { top: 380, bottom: 120, left: 60, right: 60 } }
+      bounds: b, fitBoundsOptions: { padding: { top: 380, bottom: 150, left: 60, right: 60 } }
     });
     ui.map = m; ui.ready = false; ui.lastD = null;
     // share of the line's length (as the map measures it) at every route point, for the growing red line
@@ -616,7 +616,7 @@
   function moveEnd(m) { return new Promise(r => m.once('moveend', r)); }
 
   // ---------- the film as a fixed timeline: every frame and every announcement has an exact time ----------
-  const PAD = { top: 380, bottom: 120, left: 60, right: 60 };
+  const PAD = { top: 380, bottom: 150, left: 60, right: 60 };
   function makePlan(G, introDur, chgDur, stopDurs, zoneDurs, speed) {
     const segs = [], audio = [], signs = [];
     let t = 0.6;
