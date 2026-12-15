@@ -21,6 +21,9 @@ jobs:
         continue-on-error: true
         run: python3 tools/kody.py
       - if: always()
+        continue-on-error: true
+        run: python3 tools/sync_routes.py
+      - if: always()
         run: |
-          git add rozklady/db
+          git add rozklady/db data.json geo
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)
