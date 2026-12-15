@@ -17,7 +17,9 @@ def base(n):
     n = re.sub(r'\s+NŻ$', '', clean(n))
     return re.sub(r'\s+\d{2}$', '', n).strip()
 def fold(n):
-    return ''.join(c for c in unicodedata.normalize('NFD', n.lower()) if unicodedata.category(c) != 'Mn')
+    f = ''.join(c for c in unicodedata.normalize('NFD', n.lower()) if unicodedata.category(c) != 'Mn')
+    f = re.sub(r'\bsw(ietej|ietego|\.)\s*', 'sw ', f)            # św. = Świętej / Świętego
+    return re.sub(r'\s+', ' ', f).strip()
 
 def nkey(s):
     return re.sub(r'[\s."]+', '', unicodedata.normalize('NFC', s).lower())
@@ -137,7 +139,7 @@ for L in D['lines']:
 
 for c in changes: print('linia', c[0], 'kier.', c[1], 'wariant', c[2], ' '.join(s + n for s, n in c[3]))
 if not changes:
-    print('bez zmian'); sys.exit(0)
+    print('bez zmian tras')
 
 # geometry: keep the route line and the marks of surviving stops, add marks for new stops
 if need_geo:
@@ -177,6 +179,23 @@ for line, vs in need_geo.items():
                 out[j] = at(poly, (lo + hi) / 2)
         g['s'] = out
     if not DRY: json.dump(G, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+# archive -> back in use: a stop that appears in a route again gets its recording back
+# (and the route uses the recording's spelling, e.g. "Świętej Gertrudy" for "św. Gertrudy")
+arch = {fold(k): k for k in D['archive']}
+back = []
+for l in D['lines']:
+    for dr in l['dirs']:
+        for v in dr['variants']:
+            for i, n in enumerate(v['stops']):
+                if n in D['stops']: continue
+                k = arch.get(fold(n))
+                if k is None: continue
+                v['stops'][i] = k
+                if k in D['archive']:
+                    e = D['archive'].pop(k); e.pop('n', None); D['stops'][k] = e; back.append(k)
+if back:
+    print('z archiwum:', ', '.join(back)); changes.append(('', '', 0, []))
 
 # stops not used by any line any more -> archive
 used = {s for l in D['lines'] for dr in l['dirs'] for v in dr['variants'] for s in v['stops']}
