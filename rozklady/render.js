@@ -4,7 +4,7 @@
   'use strict';
   const A = window.RZA;
   const MM = 96 / 25.4, PT = 96 / 72;                        // px per mm / per pt
-  const FONT = '"Arial Narrow","Liberation Sans Narrow",Arial,sans-serif';
+  const FONT = '"RZ Narrow","Arial Narrow","Liberation Sans Narrow",Arial,sans-serif';
   const cv = document.createElement('canvas').getContext('2d');
   const tw = (text, pt, bold) => { cv.font = `${bold ? 700 : 400} ${pt * PT}px ${FONT}`; return cv.measureText(text).width / MM; };   // width in mm
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -242,7 +242,7 @@ ${left}
     return h;
   }
   function doc(title, pages) {
-    return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${A.css}</style></head><body>${sheets(pages)}<script>${A.fit}<\/script></body></html>`;
+    return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${window.RZF || ''}${A.css}</style></head><body>${sheets(pages)}<script>${A.fit}<\/script></body></html>`;
   }
   // render in a hidden frame, measure, and rebuild the pages whose table runs into the footer
   async function buildChecked(L, groupName, frame) {

@@ -80,7 +80,9 @@ async function open1(id,group){
 $('#vclose').onclick=()=>{$('#view').style.display='none';$('#frame').srcdoc=''};
 $('#vprint').onclick=()=>$('#frame').contentWindow.print();
 $('#vdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([CURDOC],{type:'text/html'}));a.download=CURNAME+'.html';a.click()};
-loadJS('rozklady/assets.js').then(()=>loadJS('rozklady/render.js')).then(init);
+loadJS('rozklady/fonts.js').then(()=>{const st=document.createElement('style');st.textContent=window.RZF;document.head.appendChild(st);
+  return Promise.all(['400 16px "RZ Narrow"','700 16px "RZ Narrow"'].map(f=>document.fonts.load(f))).catch(()=>{});})
+ .then(()=>loadJS('rozklady/assets.js')).then(()=>loadJS('rozklady/render.js')).then(init);
 </script>
 </body>
 </html>
