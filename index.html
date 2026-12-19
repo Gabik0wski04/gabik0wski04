@@ -204,7 +204,7 @@ function lineView(name){
   ${d.variants.length>1?`<select id="var">${d.variants.map((x,i)=>`<option value="${i}" ${i===vi?'selected':''}>${i===0?'Trasa podstawowa':'Wariant '+(i)}: ${esc(x.stops[0])} → ${esc(x.stops[x.stops.length-1])} (${x.stops.length} przyst.)</option>`).join('')}</select>`:''}
   <div class="actions">
     <button class="btn pri" id="playall" ${items.some(x=>x.rec)?'':'disabled'}>${I.play.replace('<svg','<svg width="16" height="16"')} Odtwórz całą trasę</button>
-    <button class="btn" id="zip" ${items.some(x=>x.rec)?'':'disabled'}>${I.dl.replace('<svg','<svg width="16" height="16" fill="currentColor"')} Pobierz trasę (mp3)</button>
+    <button class="btn" id="zip" ${items.some(x=>x.rec)?'':'disabled'}>${I.dl.replace('<svg','<svg width="16" height="16" fill="currentColor"')} Pobierz trasę (${DLFMT})</button> ${fmtHTML()}
     <button class="btn" id="filmbtn">🎬 Filmik z trasy</button>
   </div>
   <div class="empty-note" style="margin-top:-4px">${nRec}/${v.stops.length} przystanków z nagraniem${intro?'':' · brak zapowiedzi „linia, kierunek” dla tego kierunku'}</div>
@@ -222,7 +222,7 @@ function lineView(name){
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
   document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>dlOne(+b.dataset.dl));
   $('#playall').onclick=()=>{const idx=items.map((x,i)=>x.rec?i:-1).filter(i=>i>=0);playQueue(idx,false)};
-  $('#zip').onclick=dlZip;
+  $('#zip').onclick=dlZip;bindFmt();
   $('#filmbtn').onclick=async()=>{stop();
     if(!window.Film){await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='film.js?v='+Date.now();sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)}).catch(()=>{})}
     if(!window.Film){toast('Nie udało się wczytać filmiku');return}
@@ -281,7 +281,26 @@ async function zipSave(name,files){
   catch(e){toast('Nie udało się przygotować pliku')}
 }
 // mp3: first try a direct .mp3 save; if the host refuses the extension, offer a direct link to the file
+
+// download format for files outside the Kreator: mp3 (as stored) or wav (16-bit PCM mono)
+let DLFMT=(()=>{try{return localStorage.getItem('dlfmt')||'mp3'}catch(e){return 'mp3'}})();
+function setFmt(f){DLFMT=f;try{localStorage.setItem('dlfmt',f)}catch(e){};document.querySelectorAll('[data-fmt]').forEach(b=>b.classList.toggle('on',b.dataset.fmt===f));const z=$('#zip');if(z&&!z.disabled)z.lastChild.textContent=` Pobierz trasę (${f})`}
+function fmtHTML(){return `<span class="fmtsw" style="display:inline-flex;gap:4px;align-items:center">${['mp3','wav'].map(f=>`<button class="chip ${f===DLFMT?'on':''}" data-fmt="${f}">${f.toUpperCase()}</button>`).join('')}</span>`}
+function bindFmt(){document.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>setFmt(b.dataset.fmt))}
+let WAVAC=null;
+async function toWav(blob){
+  WAVAC=WAVAC||new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});
+  const b=await WAVAC.decodeAudioData(await blob.arrayBuffer());
+  const c=b.getChannelData(0),c2=b.numberOfChannels>1?b.getChannelData(1):null,n=c.length,pcm=new Int16Array(n);
+  for(let i=0;i<n;i++){const v=Math.max(-1,Math.min(1,c2?(c[i]+c2[i])/2:c[i]));pcm[i]=v<0?v*32768:v*32767}
+  const SR=b.sampleRate,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>{for(let i=0;i<t.length;i++)h.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');h.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);
+  h.setUint32(24,SR,true);h.setUint32(28,SR*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,n*2,true);
+  return new Blob([h,pcm],{type:'audio/wav'});
+}
+async function outBlob(rec){const m=await getBlob(rec,'mp3');return DLFMT==='wav'?await toWav(m):m}
 async function mp3Save(name,rec){
+  if(DLFMT==='wav'){try{await saveFile(name+'.wav',await outBlob(rec))}catch(e){toast('Nie udało się przygotować WAV')}return}
   if(!downloads){await saveFile(name+'.mp3',await getBlob(rec,'mp3'));return}
   if(downloads){
     try{await downloads.save({filename:name+'.mp3',data:await getBlob(rec,'mp3')});toast('Zapisano: '+name+'.mp3');return}
@@ -309,7 +328,7 @@ async function dlZip(){
   const b=$('#zip'); b.disabled=true; const old=b.innerHTML; b.textContent='Pakuję…';
   try{
     const z=new JSZip(); const dir=kname(`Linia ${current.line.name} - ${current.dir.head}`), used={};
-    for(const [i,it] of current.items.entries()) if(it.rec){let n=fname(it,i);used[n]=(used[n]||0)+1;if(used[n]>1)n+=` (${used[n]})`;z.file(`${dir}/${n}.mp3`,await getBlob(it.rec,'mp3'))}
+    for(const [i,it] of current.items.entries()) if(it.rec){let n=fname(it,i);used[n]=(used[n]||0)+1;if(used[n]>1)n+=` (${used[n]})`;z.file(`${dir}/${n}.${DLFMT}`,await outBlob(it.rec))}
     const blob=await z.generateAsync({type:'blob'});
     await saveFile(`${dir}.zip`,blob);
   }catch(e){toast('Nie udało się zbudować ZIP')}
@@ -349,8 +368,8 @@ function stopsView(){
 
 // ---------- tabs ----------
 const TABS=[['','Linie'],['przystanki','Przystanki'],['specjalne','Specjalne'],['archiwum','Archiwum'],['kreator','Kreator'],['braki','Braki']];
-function tabsHTML(cur){return `<div class="tabs">${TABS.map(([h,t])=>`<button class="chip ${h===cur?'on':''}" data-tab="${h}">${t}</button>`).join('')}<a class="chip" href="sterownik.html" target="sterownik" rel="noopener" style="text-decoration:none">Sterownik ↗</a><a class="chip" href="rozklady.html" target="rozklady" rel="noopener" style="text-decoration:none">Rozkłady ↗</a></div>`}
-function bindTabs(){document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab})}
+function tabsHTML(cur){return `<div class="tabs">${TABS.map(([h,t])=>`<button class="chip ${h===cur?'on':''}" data-tab="${h}">${t}</button>`).join('')}<a class="chip" href="sterownik.html" target="sterownik" rel="noopener" style="text-decoration:none">Sterownik ↗</a><a class="chip" href="rozklady.html" target="rozklady" rel="noopener" style="text-decoration:none">Rozkłady ↗</a><span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Pobieranie: ${fmtHTML()}</span></div>`}
+function bindTabs(){document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab});bindFmt()}
 function isLineIntro(k){return /^Linia \S+$/.test(k)}
 function archStops(){return Object.fromEntries(Object.entries(DATA.archive||{}).filter(([k])=>!isLineIntro(k)))}
 function bindRows(){
