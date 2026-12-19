@@ -125,6 +125,8 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clea
 function cls(l){if(l.type==='tram')return'tram';if(/^Nocne/.test(l.group))return'night';if(l.group==='Aglomeracyjne')return'agl';return''}
 function hasRec(l){return COVER[l.name].n>0}
 function safe(s){return s.normalize('NFC').replace(/[\\/:*?"<>|]/g,'-')}
+// file names like in the Kreator: no Polish letters, no NŻ
+function kname(s){return safe(String(s).replace(/\s+NŻ$/,'').replace(/ł/g,'l').replace(/Ł/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'')).trim().slice(0,120)}
 
 // global index: stop name -> recordings from any line/direction (fallback)
 let ALLSTOPS=[], COVER={};
@@ -260,8 +262,8 @@ function markNow(){
 // ---------- downloads ----------
 async function fetchBlob(f){const r=await fetch(f);if(!r.ok)throw new Error(r.status);return r.blob()}
 function fname(it,i){
-  const L=current.line.name, D=safe(current.dir.head);
-  return it.kind==='intro'?`${L} - 00 - Linia ${L} kierunek ${safe(it.term||current.dir.head)}`:`${L} - ${String(it.idx).padStart(2,'0')} - ${safe(it.name)}`;
+  const L=current.line.name;
+  return it.kind==='intro'?kname(`Linia ${L} Kierunek ${it.term||current.dir.head}`):kname(it.name);
 }
 async function save(filename,data){
   try{await downloads.save({filename,data});toast('Zapisano: '+filename)}
@@ -306,8 +308,8 @@ async function dlZip(){
   if(!window.JSZip){toast('Brak modułu ZIP – odśwież stronę');return}
   const b=$('#zip'); b.disabled=true; const old=b.innerHTML; b.textContent='Pakuję…';
   try{
-    const z=new JSZip(); const dir=`Linia ${current.line.name} - ${safe(current.dir.head)}`;
-    for(const [i,it] of current.items.entries()) if(it.rec) z.file(`${dir}/${fname(it,i)}.mp3`,await getBlob(it.rec,'mp3'));
+    const z=new JSZip(); const dir=kname(`Linia ${current.line.name} - ${current.dir.head}`), used={};
+    for(const [i,it] of current.items.entries()) if(it.rec){let n=fname(it,i);used[n]=(used[n]||0)+1;if(used[n]>1)n+=` (${used[n]})`;z.file(`${dir}/${n}.mp3`,await getBlob(it.rec,'mp3'))}
     const blob=await z.generateAsync({type:'blob'});
     await saveFile(`${dir}.zip`,blob);
   }catch(e){toast('Nie udało się zbudować ZIP')}
@@ -341,7 +343,7 @@ function stopsView(){
   if($('#only'))$('#only').onclick=()=>{S.onlyRec=!S.onlyRec;stopsView()};
   const qi=$('#sq');qi.oninput=()=>{S.sq=qi.value;const p=qi.selectionStart;stopsView();const n=$('#sq');n.focus();n.setSelectionRange(p,p)};
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
-  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const it=current.items[+b.dataset.sd];const n=safe(it.name);mp3Save(n,it.rec)});
+  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const it=current.items[+b.dataset.sd];mp3Save(kname(it.name),it.rec)});
   markNow();
 }
 
@@ -353,7 +355,7 @@ function isLineIntro(k){return /^Linia \S+$/.test(k)}
 function archStops(){return Object.fromEntries(Object.entries(DATA.archive||{}).filter(([k])=>!isLineIntro(k)))}
 function bindRows(){
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
-  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const it=current.items[+b.dataset.sd];mp3Save(safe(it.name),it.rec)});
+  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const it=current.items[+b.dataset.sd];mp3Save(kname(it.name),it.rec)});
   markNow();
 }
 const numN=x=>{const n=parseInt(x);return isNaN(n)?1e9:n};const numSort=(a,b)=>numN(a)-numN(b)||a.localeCompare(b);
