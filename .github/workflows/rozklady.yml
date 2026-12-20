@@ -13,7 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          pip install cbor2
+          pip install cbor2 numpy
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
           git config --global user.name "github-actions"
           git config --global user.email "github-actions@users.noreply.github.com"
       - run: python3 tools/mpk_fetch.py
@@ -22,8 +23,11 @@ jobs:
         run: python3 tools/kody.py
       - if: always()
         continue-on-error: true
+        run: python3 tools/sync_lines.py
+      - if: always()
+        continue-on-error: true
         run: python3 tools/sync_routes.py
       - if: always()
         run: |
-          git add rozklady/db data.json geo
+          git add rozklady/db data.json geo packs
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)
