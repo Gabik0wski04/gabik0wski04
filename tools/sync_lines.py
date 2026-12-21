@@ -28,7 +28,10 @@ folder = next((s['folder'] for s in idx['schedules'] if idx['current'] in (s['si
 LJ = json.load(open(f'rozklady/db/{folder}/lines.json', encoding='utf-8'))
 if LJ.get('partial'):
     sys.exit('rozkład niepełny – linie bez zmian')
-MPK = {l: g for g in LJ['groups'] for l in g['lines']}
+def running(l):  # zawieszone linie (suspended) nie kursują
+    try: return not json.load(open(f'rozklady/db/{folder}/l/{l}.json', encoding='utf-8'))['h'].get('suspended')
+    except Exception: return True
+MPK = {l: g for g in LJ['groups'] for l in g['lines'] if running(l)}
 have = {l['name'] for l in D['lines']}
 gone = sorted((have - set(MPK)) if not ONLY else [], key=numkey)
 new = sorted((set(MPK) - have) if not ONLY else ONLY.split(','), key=numkey)
