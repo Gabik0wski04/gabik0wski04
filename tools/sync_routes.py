@@ -180,20 +180,24 @@ for line, vs in need_geo.items():
         g['s'] = out
     if not DRY: json.dump(G, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
-# archive -> back in use: a stop that appears in a route again gets its recording back
-# (and the route uses the recording's spelling, e.g. "Świętej Gertrudy" for "św. Gertrudy")
-arch = {fold(k): k for k in D['archive']}
-back = []
-for l in D['lines']:
-    for dr in l['dirs']:
-        for v in dr['variants']:
-            for i, n in enumerate(v['stops']):
-                if n in D['stops']: continue
-                k = arch.get(fold(n))
-                if k is None: continue
-                v['stops'][i] = k
-                if k in D['archive']:
-                    e = D['archive'].pop(k); e.pop('n', None); D['stops'][k] = e; back.append(k)
+# archive -> back in use, and one spelling everywhere: a recording whose name differs from the
+# timetable's only in spelling (e.g. "Świętej Gertrudy" vs "św. Gertrudy") is renamed to the timetable's name
+used_names = {n for l in D['lines'] for dr in l['dirs'] for v in dr['variants'] for n in v['stops']}
+back, renamed = [], []
+for n in sorted(used_names):
+    if n in D['stops']: continue
+    for src in ('stops', 'archive'):
+        k = next((k for k in D[src] if fold(k) == fold(n)), None)
+        if k is None: continue
+        e = D[src].pop(k); e.pop('n', None); D['stops'][n] = e
+        if k != n: renamed.append(f'{k} → {n}')
+        if src == 'archive': back.append(n)
+        for l in D['lines']:
+            for dr in l['dirs']:
+                for v in dr['variants']: v['stops'] = [n if x == k else x for x in v['stops']]
+                if dr.get('head') == k: dr['head'] = n
+        break
+if renamed: print('nazwy:', ', '.join(renamed)); changes.append(('', '', 0, []))
 if back:
     print('z archiwum:', ', '.join(back)); changes.append(('', '', 0, []))
 
