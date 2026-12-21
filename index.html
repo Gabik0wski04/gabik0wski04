@@ -142,8 +142,12 @@ function recFor(stop,req){const r=DATA.stops[stop]||(DATA.archive||{})[stop];ret
 // audio lives in pack files (packs/NNN.bin); entries hold [offset,length] per variant
 const PACKS=new Map(), URLS=new Map();
 function pack(k){if(!PACKS.has(k))PACKS.set(k,fetch('packs/'+String(k).padStart(3,'0')+'.mp3').then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).catch(e=>{PACKS.delete(k);throw e}));return PACKS.get(k)}
-async function getBlob(rec,fmt){if(rec.f)return await (await fetch(rec.f,{cache:'no-cache'})).blob();const key=rec.t+(fmt==='mp4'?'m':'');const [o,l]=rec.e[key];const buf=await pack(rec.e.k);return new Blob([buf.slice(o,o+l)],{type:fmt==='mp4'?'audio/mp4':'audio/mpeg'})}
-async function blobURL(rec){const id=rec.f||rec.e.k+':'+rec.e[rec.t][0];if(!URLS.has(id))URLS.set(id,URL.createObjectURL(await getBlob(rec,'mp3')));return URLS.get(id)}
+// some recordings have two versions: cleaned-up voice (default) and the original (key + '0')
+let VOICE=(()=>{try{return localStorage.getItem('voice')||'new'}catch(e){return 'new'}})();
+function vkey(rec){return VOICE==='org'&&rec.e[rec.t+'0']?rec.t+'0':rec.t}
+function setVoice(v){VOICE=v;try{localStorage.setItem('voice',v)}catch(e){};document.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('on',b.dataset.voice===v))}
+async function getBlob(rec,fmt){if(rec.f)return await (await fetch(rec.f,{cache:'no-cache'})).blob();const key=vkey(rec)+(fmt==='mp4'?'m':'');const [o,l]=rec.e[key];const buf=await pack(rec.e.k);return new Blob([buf.slice(o,o+l)],{type:fmt==='mp4'?'audio/mp4':'audio/mpeg'})}
+async function blobURL(rec){const id=rec.f||rec.e.k+':'+rec.e[vkey(rec)][0];if(!URLS.has(id))URLS.set(id,URL.createObjectURL(await getBlob(rec,'mp3')));return URLS.get(id)}
 
 // ---------- home ----------
 function home(){
@@ -286,7 +290,7 @@ async function zipSave(name,files){
 let DLFMT=(()=>{try{return localStorage.getItem('dlfmt')||'mp3'}catch(e){return 'mp3'}})();
 function setFmt(f){DLFMT=f;try{localStorage.setItem('dlfmt',f)}catch(e){};document.querySelectorAll('[data-fmt]').forEach(b=>b.classList.toggle('on',b.dataset.fmt===f));const z=$('#zip');if(z&&!z.disabled)z.lastChild.textContent=` Pobierz trasę (${f})`}
 function fmtHTML(){return `<span class="fmtsw" style="display:inline-flex;gap:4px;align-items:center">${['mp3','wav'].map(f=>`<button class="chip ${f===DLFMT?'on':''}" data-fmt="${f}">${f.toUpperCase()}</button>`).join('')}</span>`}
-function bindFmt(){document.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>setFmt(b.dataset.fmt))}
+function bindFmt(){document.querySelectorAll('[data-voice]').forEach(b=>b.onclick=()=>setVoice(b.dataset.voice));document.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>setFmt(b.dataset.fmt))}
 let WAVAC=null;
 async function toWav(blob){
   WAVAC=WAVAC||new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});
@@ -368,7 +372,7 @@ function stopsView(){
 
 // ---------- tabs ----------
 const TABS=[['','Linie'],['przystanki','Przystanki'],['specjalne','Specjalne'],['archiwum','Archiwum'],['kreator','Kreator'],['braki','Braki']];
-function tabsHTML(cur){return `<div class="tabs">${TABS.map(([h,t])=>`<button class="chip ${h===cur?'on':''}" data-tab="${h}">${t}</button>`).join('')}<a class="chip" href="sterownik.html" target="sterownik" rel="noopener" style="text-decoration:none">Sterownik ↗</a><a class="chip" href="rozklady.html" target="rozklady" rel="noopener" style="text-decoration:none">Rozkłady ↗</a><span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Pobieranie: ${fmtHTML()}</span></div>`}
+function tabsHTML(cur){return `<div class="tabs">${TABS.map(([h,t])=>`<button class="chip ${h===cur?'on':''}" data-tab="${h}">${t}</button>`).join('')}<a class="chip" href="sterownik.html" target="sterownik" rel="noopener" style="text-decoration:none">Sterownik ↗</a><a class="chip" href="rozklady.html" target="rozklady" rel="noopener" style="text-decoration:none">Rozkłady ↗</a><span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Głos: ${[['new','Ulepszony'],['org','Oryginał']].map(([v,t])=>`<button class="chip ${v===VOICE?'on':''}" data-voice="${v}" title="Dotyczy: Linia 78, Linia 714, Grochowa, Goszczyńskiego, Żwirowa">${t}</button>`).join('')}</span><span style="display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Pobieranie: ${fmtHTML()}</span></div>`}
 function bindTabs(){document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab});bindFmt()}
 function isLineIntro(k){return /^Linia \S+$/.test(k)}
 function archStops(){return Object.fromEntries(Object.entries(DATA.archive||{}).filter(([k])=>!isLineIntro(k)))}
