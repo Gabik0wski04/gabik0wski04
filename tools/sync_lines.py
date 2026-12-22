@@ -33,7 +33,18 @@ def running(l):  # zawieszone linie (suspended) nie kursują
     except Exception: return True
 MPK = {l: g for g in LJ['groups'] for l in g['lines'] if running(l)}
 have = {l['name'] for l in D['lines']}
-gone = sorted((have - set(MPK)) if not ONLY else [], key=numkey)
+LISTED = {l for g in LJ['groups'] for l in g['lines']}
+def still(l):  # zawieszona tylko na jakiś czas (ferie, święta)? kursuje w którymś rozkładzie z ostatnich 30 dni albo w przyszłym
+    import datetime as dt
+    lim = (dt.date.today() - dt.timedelta(30)).isoformat()
+    for x in idx['schedules']:
+        if (x.get('from') or '')[:10] < lim: continue
+        try:
+            if not json.load(open(f"rozklady/db/{x['folder']}/l/{l}.json", encoding='utf-8'))['h'].get('suspended'): return True
+        except Exception: pass
+    return False
+# linia znika dopiero, gdy MPK jej nie wymienia albo jest zawieszona na stałe; chwilowe zawieszenie nie kasuje nagrań
+gone = sorted([l for l in have - set(MPK) if l not in LISTED or not still(l)] if not ONLY else [], key=numkey)
 new = sorted((set(MPK) - have) if not ONLY else ONLY.split(','), key=numkey)
 print('rozkład', folder, '| znikają:', gone, '| nowe:', new)
 

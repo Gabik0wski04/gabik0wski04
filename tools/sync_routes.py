@@ -7,6 +7,8 @@ Dla KAŻDEJ linii, przy każdym uruchomieniu:
 * gdy trasa się zmieniła, linia na mapie jest brana z GTFS (awaryjnie: składana z odcinków już znanych),
 * zapowiedź liniowa "Linia N, Kierunek X" jest składana od nowa, gdy zmienił się kierunek,
 * przystanki nieużywane idą do archiwum, a używane wracają z archiwum.
+Trasy z rozkładów, które dopiero wejdą w życie (przełącznik daty na stronie), liczy tools/sync_future.py:
+uruchamia ten skrypt z AS=<data rozkładu>; wtedy nic nie zmienia się w data.json, a różnice idą do trasy/<data>/.
 Użycie lokalne: python3 tools/sync_routes.py [--dry] [katalog z rozpakowanym GTFS: A/ T/ M/]"""
 import collections, csv, difflib, glob, io, itertools, json, math, os, re, subprocess, sys, unicodedata, urllib.request, zipfile
 
@@ -25,10 +27,26 @@ def fseq(names):          # folded names, neighbours with the same name (platfor
 def gfile(ln): return f"geo/{re.sub(r'[^0-9A-Za-z_-]', '_', ln)}.json"
 
 idx = json.load(open('rozklady/db/index.json', encoding='utf-8'))
-SCH = next((s for s in idx['schedules'] if idx['current'] in (s['sid'], s['folder'])), None)
+AS = os.environ.get('AS')            # a future timetable: write only the differences to trasy/<AS>/
+SCH = next((s for s in idx['schedules'] if (AS or idx['current']) in (s['sid'], s['folder'])), None)
 folder = SCH['folder'] if SCH else idx['current']
 print('rozkład:', folder)
 D = json.load(open('data.json', encoding='utf-8'))
+if AS:
+    import copy; BASE = copy.deepcopy(D); GEOOUT = {}
+    LJ = json.load(open(f'rozklady/db/{folder}/lines.json', encoding='utf-8')); run = set()
+    kind = {l: g['kind'] for g in LJ['groups'] for l in g['lines']}
+    for l in kind:
+        try: M = json.load(open(f'rozklady/db/{folder}/l/{l}.json', encoding='utf-8'))
+        except FileNotFoundError: continue
+        if not M['h'].get('suspended') and M.get('vg'): run.add(l)
+    GONE = sorted(l['name'] for l in D['lines'] if l['name'] not in kind)
+    D['lines'] = [l for l in D['lines'] if l['name'] in kind]
+    src = open('tools/sync_lines.py', encoding='utf-8').read(); exec(src[src.index('def group_for'):src.index('def hav')])
+    for l in sorted(run - {l['name'] for l in BASE['lines']}):       # lines that do not run yet
+        k = 'tram' if kind[l] == 'tramLines' else 'bus'; D['lines'].append({'name': l, 'type': k, 'group': group_for(l, k), 'dirs': []})
+        a = D['archive'].get(f'Linia {l}')
+        if a and l not in D['nums']: D['nums'][l] = {'k': a['k'], 'a': a['p']}
 
 def hav(a, b):
     R = 6371000.0
@@ -113,6 +131,9 @@ def gtfs_feeds():
             print('GTFS', k, 'niedostępny:', e)
 
 
+def off(ln):               # suspended in this timetable (e.g. at Christmas): stays in the app, marked as not running
+    try: return bool(json.load(open(f'rozklady/db/{folder}/l/{ln}.json', encoding='utf-8'))['h'].get('suspended'))
+    except FileNotFoundError: return False
 # ---------- current MPK timetable: main route of every direction ----------
 def mpk_routes(ln):
     f = f'rozklady/db/{folder}/l/{ln}.json'
@@ -135,7 +156,7 @@ PAT = collections.defaultdict(dict)          # line -> {folded pattern: {...}}
 # The feed also holds services that start later (or have ended). A route may appear in the app only from the day it
 # really runs: "live" = runs on a day of the timetable in force now (up to the next timetable), "ahead" = only later.
 import datetime as _dt
-TODAY = _dt.date.today(); _next = sorted(x['from'][:10] for x in idx['schedules'] if SCH and x.get('from') and x['from'] > SCH['from'])
+TODAY = max(_dt.date.today(), _dt.date.fromisoformat(SCH['from'][:10])) if AS else _dt.date.today(); _next = sorted(x['from'][:10] for x in idx['schedules'] if SCH and x.get('from') and x['from'] > SCH['from'])
 UNTIL = _dt.date.fromisoformat(_next[0]) if _next else None
 TODAY = min(TODAY, UNTIL - _dt.timedelta(1)) if UNTIL else TODAY
 def services(op):
@@ -252,6 +273,8 @@ for l in D['lines']:
 changes, notes, geoch, oldheads = [], [], [], {}
 FIX = {k.split('|')[0] for k in json.load(open('geo/fixes.json'))} if os.path.exists('geo/fixes.json') else set()
 for L in D['lines']:
+    L.pop('off', None)
+    if off(L['name']): L['off'] = 1; notes.append(f"{L['name']}: zawieszona w tym rozkładzie"); continue
     ln = L['name']; mains = mpk_routes(ln); pats = PAT.get(ln, {})
     if not mains: notes.append(f'{ln}: brak trasy w rozkładzie MPK'); continue
     gf = gfile(ln); G = json.load(open(gf, encoding='utf-8')) if os.path.exists(gf) else {}; G2 = {}; G0 = json.dumps(G)
@@ -304,6 +327,7 @@ for L in D['lines']:
     for g in G2.values():
         for a, b in zip(g['s'], g['s'][1:]):
             if b[2] < a[2]: b[2] = a[2]
+    if AS: GEOOUT[ln] = (json.dumps(G2) != G0, G2); continue
     if json.dumps(G2) != G0 and not DRY: json.dump(G2, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for ln, c in changes: print('linia', ln, '|', ' ; '.join(c))
 print('zmienione linie:', len(changes)); print('nowy przebieg na mapie:', ', '.join(geoch) or '-')
@@ -364,12 +388,13 @@ def compose_intro(num_mp3, head_mp3):
 
 PACK = {'k': None, 'buf': b''}
 def add_audio(mp3):
-    if PACK['k'] is None: PACK['k'] = D['npacks']
+    if PACK['k'] is None: PACK['k'] = f'T{AS}' if AS else D['npacks']
     off = len(PACK['buf']); PACK['buf'] += mp3
     return PACK['k'], [off, len(mp3)]
 def clip(e, t): return open(f"packs/{e['k']:03d}.mp3", 'rb').read()[e[t][0]:sum(e[t])]
 made, lost, noint = [], [], []
 for L in D['lines']:
+    if L.get('off'): continue
     ln = L['name']; terms = {}                       # wanted announcement -> destination
     said = {}                                        # destination -> recording we have now
     for dr in L['dirs']:
@@ -391,6 +416,24 @@ for L in D['lines']:
         if e: D['intros'][k] = e
         elif '|' in k: noint.append(ln)
 print('nowe zapowiedzi liniowe:', ', '.join(made) or '-'); print('bez zapowiedzi liniowej:', ', '.join(dict.fromkeys(noint)) or '-')
+
+if AS:
+    import shutil
+    out = f'trasy/{folder}'; shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+    b = {l['name']: l for l in BASE['lines']}
+    route = lambda l: [[r['dir'], r['head'], [[v['stops'], v['req']] for v in r['variants']]] for r in l['dirs']] if l else None
+    ch = [l for l in D['lines'] if l['dirs'] and (route(l) != route(b.get(l['name'])) or GEOOUT.get(l['name'], (0,))[0])]
+    OFF = sorted(l['name'] for l in D['lines'] if l.get('off'))
+    names = {l['name'] for l in ch}; ofline = lambda k: re.split(r'[|@]', k)[0]
+    used = {s for l in ch for r in l['dirs'] for v in r['variants'] for s in v['stops']}
+    json.dump({'sched': folder, 'from': SCH['from'][:10], 'lines': ch, 'gone': GONE, 'off': OFF,
+               'changed': sorted((l['name'] for l in ch if route(l) != route(b.get(l['name']))), key=lambda x: (int(re.match(r'\d+', x).group()) if re.match(r'\d+', x) else 10**6, x)),
+               'new': sorted(names - set(b)), 'intros': {k: e for k, e in D['intros'].items() if ofline(k) in names},
+               'stops': {n: D['stops'][n] for n in used if n in D['stops'] and n not in BASE['stops'] and n not in BASE['archive']}},
+              open(f'{out}/data.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    for n in names: json.dump(GEOOUT[n][1], open(f"{out}/{os.path.basename(gfile(n))}", 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    if PACK['buf']: open(f'{out}/pack.mp3', 'wb').write(PACK['buf'])
+    print('trasy od', folder, '| zmiany:', sorted(names), '| nie kursują:', OFF, '| znikają:', GONE); sys.exit(0)
 
 D['sched'] = folder                                   # the timetable the routes come from
 D['updated'] = __import__('datetime').date.today().isoformat()   # when it was last checked

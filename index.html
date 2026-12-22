@@ -117,6 +117,35 @@ const I={
   pause:'<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
   dl:'<svg viewBox="0 0 24 24"><path d="M11 4h2v9.2l3.3-3.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 3.3 3.3z M5 19h14v2H5z"/></svg>'
 };
+// ---------- timetable date: current routes, or routes of a timetable that starts later (trasy/<date>/) ----------
+let BASE=null, FUT=[], TSEL='', OV=null;
+async function setDate(f){
+  let o=null;
+  if(f){try{const q=await fetch(`trasy/${f}/data.json`,{cache:'no-cache'});if(!q.ok)throw 0;o=await q.json()}catch(e){toast('Nie udało się wczytać tras z tego dnia');return}}
+  OV=o; TSEL=f; S.dir={}; S.variant={};
+  if(!OV) DATA=BASE;
+  else{
+    const ch=Object.fromEntries(OV.lines.map(l=>[l.name,l])), off=new Set(OV.off||[]), gone=new Set(OV.gone||[]), have=new Set(BASE.lines.map(l=>l.name));
+    const lines=BASE.lines.filter(l=>!gone.has(l.name)).map(l=>{const q={...(ch[l.name]||l)};delete q.off;if(off.has(l.name))q.off=1;return q});
+    for(const l of OV.lines) if(!have.has(l.name)){let i=lines.findIndex(x=>x.group===l.group&&numSort(x.name,l.name)>0);if(i<0){i=lines.length;for(let j=lines.length-1;j>=0;j--)if(lines[j].group===l.group){i=j+1;break}}lines.splice(i,0,l)}
+    const intros=Object.fromEntries(Object.entries(BASE.intros).filter(([k])=>!ch[k.split(/[|@]/)[0]]));
+    DATA={...BASE,lines,intros:{...intros,...OV.intros},stops:{...BASE.stops,...OV.stops},sched:OV.sched};
+  }
+  BYNAME={}; COVER={}; buildIndex();
+}
+function geoURL(line,fn){return OV&&OV.lines.some(l=>l.name===line)?`trasy/${TSEL}/${fn}.json`:`geo/${fn}.json`}
+function datesHTML(line){
+  if(!FUT.length) return '';
+  const has=f=>line&&[f.changed,f.new,f.gone,f.off].some(a=>(a||[]).includes(line));
+  const c=(f,t,on)=>`<button class="chip ${on?'on':''}" data-date="${esc(f)}">${esc(t)}</button>`;
+  return `<div class="tabs" style="align-items:center"><span style="color:var(--mute);font-size:13px">Trasy z rozkładu:</span>${c('',`Aktualny (od ${BASE.sched})`,!TSEL)}${FUT.map(f=>c(f.folder,`od ${f.folder}${has(f)?' •':''}`,TSEL===f.folder)).join('')}</div>`;
+}
+function bindDates(){document.querySelectorAll('[data-date]').forEach(b=>b.onclick=async()=>{stop();await setDate(b.dataset.date);route()})}
+function changesHTML(){
+  if(!OV) return '';
+  const L=(t,a)=>a&&a.length?`<div style="margin:6px 0"><b>${t}:</b> ${a.map(n=>`<button class="chip" style="padding:3px 10px;margin:2px" data-go="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:'';
+  return `<div class="empty-note" style="text-align:left">Trasy, które będą obowiązywać od ${esc(OV.sched)}.${L('Zmienione trasy',OV.changed.filter(n=>!OV.new.includes(n)))}${L('Nowe linie',OV.new)}${L('Nie kursują',OV.off)}${OV.gone.length?`<div><b>Znikają:</b> ${OV.gone.map(esc).join(', ')}</div>`:''}</div>`;
+}
 let DATA=null, BYNAME={}, downloads=null;
 const S={filter:'',onlyRec:false,dir:{},variant:{}};
 const $=s=>document.querySelector(s);
@@ -141,7 +170,7 @@ function buildIndex(){
 function recFor(stop,req){const r=DATA.stops[stop]||(DATA.archive||{})[stop];return r?{e:r,t:req?'z':'p'}:null}
 // audio lives in pack files (packs/NNN.bin); entries hold [offset,length] per variant
 const PACKS=new Map(), URLS=new Map();
-function pack(k){if(!PACKS.has(k))PACKS.set(k,fetch('packs/'+String(k).padStart(3,'0')+'.mp3').then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).catch(e=>{PACKS.delete(k);throw e}));return PACKS.get(k)}
+function pack(k){if(!PACKS.has(k))PACKS.set(k,fetch(typeof k==='string'?`trasy/${k.slice(1)}/pack.mp3`:'packs/'+String(k).padStart(3,'0')+'.mp3').then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).catch(e=>{PACKS.delete(k);throw e}));return PACKS.get(k)}
 // some recordings have two versions: cleaned-up voice (default) and the original (key + '0')
 let VOICE=(()=>{try{return localStorage.getItem('voice')||'new'}catch(e){return 'new'}})();
 function vkey(rec){return VOICE==='org'&&rec.e[rec.t+'0']?rec.t+'0':rec.t}
@@ -167,15 +196,16 @@ function home(){
     <div class="stat"><b>${recLines}</b><small>linii w 100% nagranych</small></div>
   </div>
   ${tabsHTML("")}
+  ${datesHTML()}${changesHTML()}
   <div class="search">
     <input id="q" type="search" placeholder="Linia lub przystanek…" value="${esc(S.filter)}" autocomplete="off">
     <button class="chip ${S.onlyRec?'on':''}" id="only">Tylko z nagraniami</button>
   </div>
   <div class="legend"><span><i></i>ma nagrania</span><span>% = ile przystanków linii jest nagranych</span></div>
-  ${groups.map(g=>`<section class="group"><h2>${esc(g.n)}</h2><div class="grid">${g.l.map(l=>`<button class="tile ${cls(l)} ${hasRec(l)?'':'empty'}" data-l="${esc(l.name)}">${esc(l.name)}${hasRec(l)?'<span class="dot"></span>':''}${hasRec(l)?`<span class="pc">${Math.round(COVER[l.name].n/COVER[l.name].t*100)}%</span>`:''}</button>`).join('')}</div></section>`).join('')||'<p class="empty-note">Nic nie znaleziono.</p>'}`;
+  ${groups.map(g=>`<section class="group"><h2>${esc(g.n)}</h2><div class="grid">${g.l.map(l=>`<button class="tile ${cls(l)} ${hasRec(l)?'':'empty'}" data-l="${esc(l.name)}"${l.off?' style="opacity:.4" title="Nie kursuje w tym rozkładzie"':''}>${esc(l.name)}${hasRec(l)?'<span class="dot"></span>':''}${hasRec(l)?`<span class="pc">${Math.round(COVER[l.name].n/COVER[l.name].t*100)}%</span>`:''}</button>`).join('')}</div></section>`).join('')||'<p class="empty-note">Nic nie znaleziono.</p>'}`;
   const qi=$('#q');qi.oninput=()=>{S.filter=qi.value;const p=qi.selectionStart;home();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
   $('#only').onclick=()=>{S.onlyRec=!S.onlyRec;home()};
-  bindTabs();
+  bindTabs();bindDates();document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash='l-'+b.dataset.go});
   document.querySelectorAll('.tile').forEach(b=>b.onclick=()=>{location.hash='l-'+b.dataset.l});
 }
 
@@ -187,6 +217,7 @@ const ZONE={'1':{name:'Uwaga! Ostatni przystanek w pierwszej strefie biletowej',
  '3':{name:'Uwaga! Ostatni przystanek w trzeciej strefie biletowej',f:'special/uwaga-ostatni-przystanek-w-trzeciej-strefie-biletowej.mp3'}};
 function lineView(name){
   const l=DATA.lines.find(x=>x.name===name); if(!l){location.hash='';return}
+  const chg=OV&&OV.changed.includes(name)?(OV.new.includes(name)?'Nowa linia od '+OV.sched:'Zmiana trasy od '+OV.sched):'';
   document.title='Linia '+l.name+' – zapowiedzi';
   if(S.dir[name]===undefined){const withRec=l.dirs.find(d=>DATA.intros[name+'|'+d.dir]);S.dir[name]=(withRec||l.dirs[0]).dir}
   const d=l.dirs.find(x=>x.dir===S.dir[name])||l.dirs[0];
@@ -205,6 +236,7 @@ function lineView(name){
   $('#app').innerHTML=`
   <button class="back" id="back">← Wszystkie linie</button>
   <div class="lhead"><div class="badge ${cls(l)}">${esc(l.name)}</div><div><div class="k">${l.type==='tram'?'Tramwaj':'Autobus'} · ${esc(l.group)}</div><div class="dest">→ ${esc(d.head)}</div></div></div>
+  ${datesHTML(name)}${l.off||chg?`<div class="empty-note" style="text-align:left;color:var(--amber,#ffb11b)">${l.off?`Linia nie kursuje w rozkładzie od ${esc(DATA.sched)}`:esc(chg)}</div>`:''}
   <div class="dirs">${l.dirs.map(x=>{const r=DATA.intros[name+'|'+x.dir];return `<button class="dirbtn ${x.dir===d.dir?'on':''}" data-d="${x.dir}"><small>Kierunek</small><b>${esc(x.head)}</b>${r?'<span class="rec">● zapowiedź linii nagrana</span>':''}</button>`}).join('')}</div>
   ${d.variants.length>1?`<select id="var">${d.variants.map((x,i)=>`<option value="${i}" ${i===vi?'selected':''}>${i===0?'Trasa podstawowa':'Wariant '+(i)}: ${esc(x.stops[0])} → ${esc(x.stops[x.stops.length-1])} (${x.stops.length} przyst.)</option>`).join('')}</select>`:''}
   <div class="actions">
@@ -227,7 +259,7 @@ function lineView(name){
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
   document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>dlOne(+b.dataset.dl));
   $('#playall').onclick=()=>{const idx=items.map((x,i)=>x.rec?i:-1).filter(i=>i>=0);playQueue(idx,false)};
-  $('#zip').onclick=dlZip;bindFmt();
+  $('#zip').onclick=dlZip;bindFmt();bindDates();
   $('#filmbtn').onclick=async()=>{stop();
     if(!window.Film){await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='film.js?v='+Date.now();sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)}).catch(()=>{})}
     if(!window.Film){toast('Nie udało się wczytać filmiku');return}
@@ -583,6 +615,7 @@ function route(){const h=location.hash.slice(1); if(h==='przystanki') stopsView(
 window.addEventListener('hashchange',()=>{stop();route();scrollTo(0,0)});
 (async()=>{
   try{DATA=await (await fetch('data.json',{cache:'no-cache'})).json()}catch(e){$('#app').innerHTML='<p class="empty-note">Nie udało się wczytać danych.</p>';return}
+  BASE=DATA; try{const x=await (await fetch('trasy/index.json',{cache:'no-cache'})).json();if(x.current===DATA.sched)FUT=x.future}catch(e){}
   buildIndex(); route();
   try{ if(window.claude&&claude.use){ const d=await claude.use('downloads'); if(d){downloads=d; route()} } }catch(e){}
 })();

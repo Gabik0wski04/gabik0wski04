@@ -20,17 +20,25 @@ jobs:
       - run: python3 tools/mpk_fetch.py
       - if: always()
         continue-on-error: true
+        run: |
+          for k in A M T; do mkdir -p /tmp/gtfs/$k; curl -sfL --retry 5 -o /tmp/$k.zip https://gtfs.ztp.krakow.pl/GTFS_KRK_$k.zip && unzip -oq /tmp/$k.zip -d /tmp/gtfs/$k || touch /tmp/gtfs_zle; done
+          [ ! -e /tmp/gtfs_zle ] || rm -rf /tmp/gtfs
+      - if: always()
+        continue-on-error: true
         run: python3 tools/kody.py
       - if: always()
         continue-on-error: true
-        run: python3 tools/sync_lines.py
+        run: python3 tools/sync_lines.py /tmp/gtfs
       - if: always()
         continue-on-error: true
-        run: python3 tools/sync_routes.py
+        run: python3 tools/sync_routes.py /tmp/gtfs
       - if: always()
         continue-on-error: true
-        run: python3 tools/build_zp.py
+        run: python3 tools/build_zp.py /tmp/gtfs
+      - if: always()
+        continue-on-error: true
+        run: python3 tools/sync_future.py /tmp/gtfs
       - if: always()
         run: |
-          git add -A rozklady/db data.json geo packs zp
+          git add -A rozklady/db data.json geo packs zp trasy
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)
