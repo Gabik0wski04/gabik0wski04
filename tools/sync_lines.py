@@ -58,12 +58,39 @@ def clip(e, t):
     return open(f"packs/{e['k']:03d}.mp3", 'rb').read()[e[t][0]:sum(e[t])]
 
 # ---------- gone lines ----------
+# the whole line (routes, line announcements, map) stays available in archiwum-linii/ (tab Archiwum -> Trasy linii)
+ARCH = 'archiwum-linii'
+def fn(n): return re.sub(r'[^0-9A-Za-z_-]', '_', n)
+def of(n): return [k for k in D['intros'] if re.split(r'[|@]', k)[0] == n]
+def since(n):   # first timetable without this line (after the last one with it)
+    last = None; S = sorted(idx['schedules'], key=lambda x: x.get('from') or '')
+    for i, x in enumerate(S):
+        try: L = json.load(open(f"rozklady/db/{x['folder']}/lines.json", encoding='utf-8'))
+        except FileNotFoundError: continue
+        if any(n in g['lines'] for g in L['groups']): last = i
+    return S[last + 1]['folder'] if last is not None and last + 1 < len(S) else folder
+def arch_index():
+    out = []
+    for f in sorted(os.listdir(ARCH)):
+        if f == 'index.json' or f.endswith('.geo.json'): continue
+        a = json.load(open(f'{ARCH}/{f}', encoding='utf-8')); l = a['line']
+        out.append({'name': l['name'], 'type': l['type'], 'group': l['group'], 'since': a['since'], 'dirs': [r['head'] for r in l['dirs']]})
+    out.sort(key=lambda x: numkey(x['name'])); json.dump(out, open(f'{ARCH}/index.json', 'w', encoding='utf-8'), ensure_ascii=False)
+def archive_line(l, intros, geo, since_):
+    os.makedirs(ARCH, exist_ok=True); l = {k: v for k, v in l.items() if k != 'off'}
+    json.dump({'line': l, 'intros': intros, 'since': since_}, open(f"{ARCH}/{fn(l['name'])}.json", 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    if geo: json.dump(geo, open(f"{ARCH}/{fn(l['name'])}.geo.json", 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for n in gone:
+    if not DRY:
+        g = f'geo/{fn(n)}.json'; geo = json.load(open(g, encoding='utf-8')) if os.path.exists(g) else None
+        archive_line(next(l for l in D['lines'] if l['name'] == n), {k: D['intros'][k] for k in of(n)}, geo, since(n))
+        if geo: os.remove(g)
     D['lines'] = [l for l in D['lines'] if l['name'] != n]
-    for k in [k for k in D['intros'] if k.split('|')[0] == n]: D['intros'].pop(k)
+    for k in of(n): D['intros'].pop(k)
     if n in D.get('nums', {}):
         e = D['nums'].pop(n)
         D['archive'][f'Linia {n}'] = {'k': e['k'], 'p': e['a'], 'z': e['a'], 'n': f'numer linii, nie kursuje od {folder}'}
+        if 'a0' in e: D['archive'][f'Linia {n}'].update(p0=e['a0'], z0=e['a0'])
 
 # ---------- new lines ----------
 def group_for(n, kind):
@@ -207,12 +234,21 @@ if new:
         if not DRY and geo:
             json.dump(geo, open(f"geo/{re.sub(r'[^0-9A-Za-z_-]', '_', ln)}.json", 'w', encoding='utf-8'), separators=(',', ':'))
         added.append(ln)
+        # a line that comes back: its own recorded announcements return, and it leaves the archive of lines
+        back = {}; af = f'{ARCH}/{fn(ln)}.json'
+        if os.path.exists(af):
+            A = json.load(open(af, encoding='utf-8')); hd = {r['dir']: r['head'] for r in A['line']['dirs']}
+            back = {fold(hd[k.split('|')[1]] if '|' in k else k.split('@')[1]): e for k, e in A['intros'].items()}
+            if not DRY: [os.remove(x) for x in (af, af[:-5] + '.geo.json') if os.path.exists(x)]
         # line number: back from the archive
         if ln not in D.get('nums', {}) and f'Linia {ln}' in D['archive']:
-            e = D['archive'].pop(f'Linia {ln}'); D.setdefault('nums', {})[ln] = {'k': e['k'], 'a': e['p']}
+            e = D['archive'].pop(f'Linia {ln}'); D.setdefault('nums', {})[ln] = {'k': e['k'], 'a': e['p'], **({'a0': e['p0']} if 'p0' in e else {})}
         # line intro: Linia N, Kierunek <head>
+        for dr in dirs:
+            if fold(dr['head']) in back: D['intros'][f"{ln}|{dr['dir']}"] = back[fold(dr['head'])]
         if ln in D.get('nums', {}):
             for dr in dirs:
+                if f"{ln}|{dr['dir']}" in D['intros']: continue
                 h = D['stops'].get(dr['head']) or D['archive'].get(dr['head'])
                 if not h: nointro.append(f"{ln} → {dr['head']}"); continue
                 try:
@@ -226,6 +262,7 @@ if new:
 
 print('dodane:', added, '| bez zapowiedzi liniowej:', nointro)
 if (gone or added) and not DRY:
+    if os.path.isdir(ARCH): arch_index()
     if PACK['buf']:
         open(f"packs/{PACK['k']:03d}.mp3", 'wb').write(PACK['buf']); D['npacks'] = PACK['k'] + 1
     json.dump(D, open('data.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

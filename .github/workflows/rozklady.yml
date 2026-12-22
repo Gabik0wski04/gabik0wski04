@@ -40,5 +40,6 @@ jobs:
         run: python3 tools/sync_future.py /tmp/gtfs
       - if: always()
         run: |
-          git add -A rozklady/db data.json geo packs zp trasy
+          mkdir -p archiwum-linii
+          git add -A rozklady/db data.json geo packs zp trasy archiwum-linii
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)

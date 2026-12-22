@@ -119,6 +119,17 @@ const I={
 };
 // ---------- timetable date: current routes, or routes of a timetable that starts later (trasy/<date>/) ----------
 let BASE=null, FUT=[], TSEL='', OV=null;
+// ---------- archive of lines that no longer run (archiwum-linii/<line>.json: routes, announcements, map) ----------
+let ARL=null, ARCHLINE=null;
+async function archIndex(){if(!ARL){try{ARL=await (await fetch('archiwum-linii/index.json',{cache:'no-cache'})).json()}catch(e){ARL=[]}}return ARL}
+function leaveArch(){if(!ARCHLINE)return;ARCHLINE=null;DATA=BASE;BYNAME={};COVER={};buildIndex()}
+async function archLineView(name){
+  if(!ARCHLINE||ARCHLINE.line.name!==name){
+    let a;try{const q=await fetch('archiwum-linii/'+name.replace(/[^0-9A-Za-z_-]/g,'_')+'.json',{cache:'no-cache'});if(!q.ok)throw 0;a=await q.json()}catch(e){location.hash='archiwum';return}
+    OV=null;TSEL='';ARCHLINE=a;S.dir={};S.variant={};DATA={...BASE,lines:[a.line],intros:a.intros};BYNAME={};COVER={};buildIndex();
+  }
+  lineView(name);
+}
 async function setDate(f){
   let o=null;
   if(f){try{const q=await fetch(`trasy/${f}/data.json`,{cache:'no-cache'});if(!q.ok)throw 0;o=await q.json()}catch(e){toast('Nie udało się wczytać tras z tego dnia');return}}
@@ -133,9 +144,9 @@ async function setDate(f){
   }
   BYNAME={}; COVER={}; buildIndex();
 }
-function geoURL(line,fn){return OV&&OV.lines.some(l=>l.name===line)?`trasy/${TSEL}/${fn}.json`:`geo/${fn}.json`}
+function geoURL(line,fn){if(ARCHLINE)return `archiwum-linii/${fn}.geo.json`;return OV&&OV.lines.some(l=>l.name===line)?`trasy/${TSEL}/${fn}.json`:`geo/${fn}.json`}
 function datesHTML(line){
-  if(!FUT.length) return '';
+  if(!FUT.length||ARCHLINE) return '';
   const has=f=>line&&[f.changed,f.variants,f.new,f.gone,f.off].some(a=>(a||[]).includes(line));
   const c=(f,t,on)=>`<button class="chip ${on?'on':''}" data-date="${esc(f)}">${esc(t)}</button>`;
   return `<div class="tabs" style="align-items:center"><span style="color:var(--mute);font-size:13px">Trasy z rozkładu:</span>${c('',`Aktualny (od ${BASE.sched})`,!TSEL)}${FUT.map(f=>c(f.folder,`od ${f.folder}${has(f)?' •':''}`,TSEL===f.folder)).join('')}</div>`;
@@ -234,9 +245,9 @@ function lineView(name){
   current={line:l,dir:d,items};
   const nRec=items.filter(x=>x.kind==='stop'&&x.rec).length;
   $('#app').innerHTML=`
-  <button class="back" id="back">← Wszystkie linie</button>
+  <button class="back" id="back">← ${ARCHLINE?'Archiwum linii':'Wszystkie linie'}</button>
   <div class="lhead"><div class="badge ${cls(l)}">${esc(l.name)}</div><div><div class="k">${l.type==='tram'?'Tramwaj':'Autobus'} · ${esc(l.group)}</div><div class="dest">→ ${esc(d.head)}</div></div></div>
-  ${datesHTML(name)}${l.off||chg?`<div class="empty-note" style="text-align:left;color:var(--amber,#ffb11b)">${l.off?`Linia nie kursuje w rozkładzie od ${esc(DATA.sched)}`:esc(chg)}</div>`:''}
+  ${ARCHLINE?`<div class="empty-note" style="text-align:left;color:var(--amber,#ffb11b)">Linia archiwalna – nie kursuje od ${esc(ARCHLINE.since)}. Pokazana ostatnia znana trasa.</div>`:''}${datesHTML(name)}${l.off||chg?`<div class="empty-note" style="text-align:left;color:var(--amber,#ffb11b)">${l.off?`Linia nie kursuje w rozkładzie od ${esc(DATA.sched)}`:esc(chg)}</div>`:''}
   <div class="dirs">${l.dirs.map(x=>{const r=DATA.intros[name+'|'+x.dir];return `<button class="dirbtn ${x.dir===d.dir?'on':''}" data-d="${x.dir}"><small>Kierunek</small><b>${esc(x.head)}</b>${r?'<span class="rec">● zapowiedź linii nagrana</span>':''}</button>`}).join('')}</div>
   ${d.variants.length>1?`<select id="var">${d.variants.map((x,i)=>`<option value="${i}" ${i===vi?'selected':''}>${i===0?'Trasa podstawowa':'Wariant '+(i)}: ${esc(x.stops[0])} → ${esc(x.stops[x.stops.length-1])} (${x.stops.length} przyst.)</option>`).join('')}</select>`:''}
   <div class="actions">
@@ -253,7 +264,7 @@ function lineView(name){
       ${true?`<button class="ib" data-dl="${i}" ${it.rec?'':'disabled'} aria-label="Pobierz">${I.dl}</button>`:''}
     </div>`).join('')}</div>
 `;
-  $('#back').onclick=()=>{location.hash=''};
+  $('#back').onclick=()=>{if(ARCHLINE)S.archTab='t';location.hash=ARCHLINE?'archiwum':''};
   document.querySelectorAll('.dirbtn').forEach(b=>b.onclick=()=>{stop();S.dir[name]=b.dataset.d;lineView(name);scrollTo(0,0)});
   const sel=$('#var'); if(sel) sel.onchange=()=>{stop();S.variant[vk]=+sel.value;lineView(name)};
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
@@ -432,23 +443,36 @@ async function specialView(){
 }
 
 // ---------- archive: old lines + old stops ----------
-function archiveView(){
+function archTabsHTML(sub,nl,ns){return `<div class="tabs"><button class="chip ${sub==='t'?'on':''}" id="aT">Trasy linii (${(ARL||[]).length})</button><button class="chip ${sub==='l'?'on':''}" id="aL">Numery linii (${nl})</button><button class="chip ${sub==='s'?'on':''}" id="aS">Przystanki (${ns})</button></div>`}
+function bindArchTabs(){$('#aT').onclick=()=>{S.archTab='t';archiveView()};$('#aL').onclick=()=>{S.archTab='l';archiveView()};$('#aS').onclick=()=>{S.archTab='s';archiveView()}}
+async function archiveView(){
+  await archIndex(); if(!location.hash.startsWith('#arch')) return;
   document.title='Archiwum – zapowiedzi';
   const AR=DATA.archive||{}, sub=S.archTab||'l', q=S.aq||'', ql=q.trim().toLowerCase();
   const lines=Object.keys(AR).filter(k=>isLineIntro(k)||isLineFull(k)).sort((a,b)=>numSort(a.split(' ')[1],b.split(' ')[1])||a.length-b.length);
   const AS=archStops(), stops=Object.keys(AS).sort((a,b)=>a.localeCompare(b,'pl'));
+  if(sub==='t'){
+    current=null;
+    $('#app').innerHTML=`
+  <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">Archiwum · linie, które już nie kursują</div></div></header>
+  ${tabsHTML('archiwum')}${archTabsHTML(sub,lines.filter(isLineIntro).length,stops.length)}
+  <p class="empty-note">Kliknij linię, żeby zobaczyć jej ostatnią trasę, odtworzyć ją, pobrać albo zrobić filmik.</p>
+  <div class="list">${ARL.map(a=>`<div class="row has" data-a="${esc(a.name)}" style="cursor:pointer"><div class="badge ${cls(a)}" style="min-width:52px;height:40px;font-size:18px">${esc(a.name)}</div><div class="nm"><b>${esc(a.dirs.join(' ↔ '))}</b><div class="tags"><span class="tag">nie kursuje od ${esc(a.since)}</span></div></div></div>`).join('')||'<div class="row"><div class="nm">Brak usuniętych linii</div></div>'}</div>`;
+    bindTabs();bindArchTabs();document.querySelectorAll('[data-a]').forEach(b=>{if(b.closest('.list'))b.onclick=()=>{location.hash='a-'+encodeURIComponent(b.dataset.a)}});
+    return;
+  }
   const list=sub==='l'?lines:stops.filter(k=>!ql||k.toLowerCase().includes(ql));
   current={line:{name:'archiwum'},dir:{head:sub==='l'?'linie':'przystanki'},items:list.map(k=>({kind:'stop',name:k,arch:true,rec:{e:AR[k],t:'p'}}))};
   $('#app').innerHTML=`
   <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">Archiwum · ${lines.filter(isLineIntro).length} linii, ${stops.length} przystanków</div></div></header>
   ${tabsHTML('archiwum')}
-  <div class="tabs"><button class="chip ${sub==='l'?'on':''}" id="aL">Linie (${lines.filter(isLineIntro).length})</button><button class="chip ${sub==='s'?'on':''}" id="aS">Przystanki (${stops.length})</button></div>
+  ${archTabsHTML(sub,lines.filter(isLineIntro).length,stops.length)}
   <p class="empty-note">${sub==='l'?'Numery i zapowiedzi linii, których nie ma w obecnym rozkładzie.':'Nagrania przystanków, których nie ma w obecnym rozkładzie: dawne nazwy i zlikwidowane przystanki.'}</p>
   ${sub==='s'?`<div class="search"><input id="aq" type="search" placeholder="Szukaj przystanku…" value="${esc(q)}" autocomplete="off"></div>`:''}
   <div class="list">${current.items.map((it,i)=>`<div class="row has" data-i="${i}"><div class="nm"><b>${esc(sub==='l'?it.name.slice(6).replace(' Kierunek ',' → '):it.name)}</b></div>
       <button class="ib play" data-p="${i}" aria-label="Odtwórz">${I.play}</button><button class="ib" data-sd="${i}" aria-label="Pobierz">${I.dl}</button></div>`).join('')||'<div class="row"><div class="nm">Brak wyników</div></div>'}</div>`;
   bindTabs();
-  $('#aL').onclick=()=>{S.archTab='l';archiveView()};$('#aS').onclick=()=>{S.archTab='s';archiveView()};
+  bindArchTabs();
   const qi=$('#aq');if(qi)qi.oninput=()=>{S.aq=qi.value;const p=qi.selectionStart;archiveView();const n=$('#aq');n.focus();n.setSelectionRange(p,p)};
   bindRows();
 }
@@ -611,7 +635,7 @@ async function kRender(save){
 }
 
 // ---------- routing ----------
-function route(){const h=location.hash.slice(1); if(h==='przystanki') stopsView(); else if(h==='specjalne') specialView(); else if(h==='archiwum'||h==='archiwalne-linie') archiveView(); else if(h==='braki') missingView(); else if(h==='kreator') creatorView(); else if(h.startsWith('l-')) lineView(decodeURIComponent(h.slice(2))); else home()}
+function route(){const h=location.hash.slice(1); if(h.startsWith('a-')){archLineView(decodeURIComponent(h.slice(2)));return} leaveArch(); if(h==='przystanki') stopsView(); else if(h==='specjalne') specialView(); else if(h==='archiwum'||h==='archiwalne-linie') archiveView(); else if(h==='braki') missingView(); else if(h==='kreator') creatorView(); else if(h.startsWith('l-')) lineView(decodeURIComponent(h.slice(2))); else home()}
 window.addEventListener('hashchange',()=>{stop();route();scrollTo(0,0)});
 (async()=>{
   try{DATA=await (await fetch('data.json',{cache:'no-cache'})).json()}catch(e){$('#app').innerHTML='<p class="empty-note">Nie udało się wczytać danych.</p>';return}
