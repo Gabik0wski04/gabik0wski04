@@ -132,10 +132,35 @@ def mpk_routes(ln):
 # ---------- current GTFS: stop patterns with shapes ----------
 LN = {l['name'] for l in D['lines']}
 PAT = collections.defaultdict(dict)          # line -> {folded pattern: {...}}
+# The feed also holds services that start later (or have ended). A route may appear in the app only from the day it
+# really runs: "live" = runs on a day of the timetable in force now (up to the next timetable), "ahead" = only later.
+import datetime as _dt
+TODAY = _dt.date.today(); _next = sorted(x['from'][:10] for x in idx['schedules'] if SCH and x.get('from') and x['from'] > SCH['from'])
+UNTIL = _dt.date.fromisoformat(_next[0]) if _next else None
+TODAY = min(TODAY, UNTIL - _dt.timedelta(1)) if UNTIL else TODAY
+def services(op):
+    live, ahead = set(), set(); wk = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+    def put(sid, d):
+        if d >= TODAY: (live if UNTIL is None or d < UNTIL else ahead).add(sid)
+    off = set(); day = lambda q: _dt.date(int(q[:4]), int(q[4:6]), int(q[6:8]))
+    try: cd = list(csv.DictReader(op('calendar_dates.txt')))
+    except (KeyError, FileNotFoundError): cd = []
+    for r in cd:
+        if r['exception_type'] == '1': put(r['service_id'], day(r['date']))
+        else: off.add((r['service_id'], r['date']))
+    for r in csv.DictReader(op('calendar.txt')):
+        if not any(r[w] == '1' for w in wk): continue
+        a, b = max(day(r['start_date']), TODAY), min(day(r['end_date']), TODAY + _dt.timedelta(60))
+        while a <= b:
+            if r[wk[a.weekday()]] == '1' and (r['service_id'], a.strftime('%Y%m%d')) not in off: put(r['service_id'], a)
+            a += _dt.timedelta(1)
+    return live, ahead - live
+print('obowiązuje do:', UNTIL or 'odwołania')
 GXY = {}
 for fk, op in gtfs_feeds():
     routes = {r['route_id']: r['route_short_name'] for r in csv.DictReader(op('routes.txt')) if r['route_short_name'] in LN}
-    trips = {r['trip_id']: r for r in csv.DictReader(op('trips.txt')) if r['route_id'] in routes}
+    live, ahead = services(op)
+    trips = {r['trip_id']: r for r in csv.DictReader(op('trips.txt')) if r['route_id'] in routes and (r['service_id'] in live or r['service_id'] in ahead)}
     stops = {r['stop_id']: (clean(r['stop_name']), float(r['stop_lat']), float(r['stop_lon'])) for r in csv.DictReader(op('stops.txt'))}
     for n, la, lo in stops.values(): GXY.setdefault(fold(n), (la, lo))
     seq = collections.defaultdict(list)
@@ -143,8 +168,10 @@ for fk, op in gtfs_feeds():
         if r['trip_id'] in trips: seq[r['trip_id']].append((int(r['stop_sequence']), r['stop_id']))
     pat = {}
     for tid, s in seq.items():
-        s.sort(); t = trips[tid]; k = (routes[t['route_id']], tuple(x for _, x in s)); p = pat.setdefault(k, {'n': 0, 'shape': None, 'dir': t.get('direction_id') or '0'})
-        p['n'] += 1; p['shape'] = p['shape'] or t.get('shape_id')
+        s.sort(); t = trips[tid]; k = (routes[t['route_id']], tuple(x for _, x in s)); p = pat.setdefault(k, {'n': 0, 'live': 0, 'shape': None, 'dir': t.get('direction_id') or '0'}); lv = t['service_id'] in live
+        p['n'] += 1
+        if p['shape'] is None or (lv and not p['live']): p['shape'] = t.get('shape_id')
+        p['live'] += lv
     need = {p['shape'] for p in pat.values()}; shapes = collections.defaultdict(list)
     for r in csv.DictReader(op('shapes.txt')):
         if r['shape_id'] in need: shapes[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
@@ -155,9 +182,9 @@ for fk, op in gtfs_feeds():
             if names and fold(names[-1]) == fold(n): continue
             names.append(n); xy.append((la, lo))
         if len(names) < 2: continue
-        q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'best': 0, 'shape': None, 'dir': p['dir']})
-        q['n'] += p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
-        if len(sh) > 1 and p['n'] > q['best']: q.update(best=p['n'], shape=sh, xy=xy)
+        q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'live': 0, 'best': 0, 'shape': None, 'dir': p['dir']})
+        q['n'] += p['n']; q['live'] += p['live']; w = p['live'] * 10000 + p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
+        if len(sh) > 1 and w > q['best']: q.update(best=w, shape=sh, xy=xy)
 print('GTFS: linii', len(PAT))
 
 # ---------- fallback geometry: legs between two neighbouring stops known from any line ----------
@@ -209,6 +236,9 @@ def inner(g):                        # the part between the first and the last s
     return q if len(q) > 1 else g['p']
 
 # ---------- compare and rebuild ----------
+# variants the app already shows (KNOWN: another data.json to take them from)
+KNOWN = {(l['name'], fseq(v['stops'])) for l in (json.load(open(os.environ['KNOWN'], encoding='utf-8')) if os.environ.get('KNOWN') else D)['lines'] for dr in l['dirs'] for v in dr['variants']}
+LATER = []
 ZC = collections.defaultdict(collections.Counter)
 for l in D['lines']:
     for dr in l['dirs']:
@@ -238,7 +268,10 @@ for L in D['lines']:
         want = [(mf, [x[0] for x in s], P)]
         if P:
             others = sorted([(f, q) for f, q in pats.items() if f != mf and q['dir'] == P['dir'] and f not in {fseq([x[0] for x in m]) for m in mains}], key=lambda x: -x[1]['n'])
-            want += [(f, q['names'], q) for f, q in others if q['n'] >= max(2, P['n'] * .1)][:3]
+            ok = [(f, q) for f, q in others if q['n'] >= max(2, P['n'] * .1)]
+            gone = fseq(od['variants'][0]['stops']) if od else None       # a replaced main route does not stay as a variant
+            LATER += [f"{ln}: {q['names'][0]} → {q['names'][-1]}" for f, q in ok if not q['live'] and (ln, f) not in KNOWN]
+            want += [(f, q['names'], q) for f, q in ok if q['live'] or ((ln, f) in KNOWN and f != gone)][:3]        # not in force yet -> wait
         else:
             notes.append(f'{ln}: trasy {s[0][0]} → {s[-1][0]} nie ma w GTFS')
             if mf in ov: want += [(f, v['stops'], None) for f, (vi, v) in ov.items() if f != mf]      # main route unchanged: keep its variants
@@ -275,6 +308,7 @@ for L in D['lines']:
 for ln, c in changes: print('linia', ln, '|', ' ; '.join(c))
 print('zmienione linie:', len(changes)); print('nowy przebieg na mapie:', ', '.join(geoch) or '-')
 for n in notes: print('uwaga', n)
+print('czekają na wejście w życie:', ', '.join(LATER) or '-')
 
 # archive -> back in use, and one spelling everywhere: a recording whose name differs from the
 # timetable's only in spelling (e.g. "Świętej Gertrudy" vs "św. Gertrudy") is renamed to the timetable's name
