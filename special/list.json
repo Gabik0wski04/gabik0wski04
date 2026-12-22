@@ -5,7 +5,8 @@
 },
 {
 "name": "Linia nr",
-"f": "special/linia-nr.mp3"
+"f": "special/linia-nr.mp3",
+"f0": "special/oryginal/linia-nr.mp3"
 },
 {
 "name": "Kierunek",
@@ -37,11 +38,13 @@
 },
 {
 "name": "Przystanek końcowy",
-"f": "special/przystanek-koncowy.mp3"
+"f": "special/przystanek-koncowy.mp3",
+"f0": "special/oryginal/przystanek-koncowy.mp3"
 },
 {
 "name": "Koniec trasy, prosimy opuścić pojazd. Dziękujemy za wspólną podróż",
-"f": "special/koniec-trasy-prosimy-opuscic-pojazd-dziekujemy-za-wspolna-podroz.mp3"
+"f": "special/koniec-trasy-prosimy-opuscic-pojazd-dziekujemy-za-wspolna-podroz.mp3",
+"f0": "special/oryginal/koniec-trasy-prosimy-opuscic-pojazd-dziekujemy-za-wspolna-podroz.mp3"
 },
 {
 "name": "Trasa zmieniona",
@@ -69,11 +72,13 @@
 },
 {
 "name": "Koniec strefy miejskiej, początek strefy aglomeracyjnej",
-"f": "special/koniec-strefy-miejskiej-poczatek-strefy-aglomeracyjnej.mp3"
+"f": "special/koniec-strefy-miejskiej-poczatek-strefy-aglomeracyjnej.mp3",
+"f0": "special/oryginal/koniec-strefy-miejskiej-poczatek-strefy-aglomeracyjnej.mp3"
 },
 {
 "name": "Granica miasta, druga strefa aglomeracyjna",
-"f": "special/granica-miasta-druga-strefa-aglomeracyjna.mp3"
+"f": "special/granica-miasta-druga-strefa-aglomeracyjna.mp3",
+"f0": "special/oryginal/granica-miasta-druga-strefa-aglomeracyjna.mp3"
 },
 {
 "name": "Proszę przygotować bilety do kontroli",
