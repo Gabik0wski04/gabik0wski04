@@ -160,7 +160,7 @@ function home(){
   if(q){ls=ls.filter(l=>l.name.toLowerCase().startsWith(q)||l.dirs.some(d=>d.variants.some(v=>v.stops.some(s=>s.toLowerCase().includes(q)))))}
   const groups=[];for(const l of ls){let g=groups.find(x=>x.n===l.group);if(!g){g={n:l.group,l:[]};groups.push(g)}g.l.push(l)}
   $('#app').innerHTML=`
-  <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">MPK Kraków · rozkład z ${esc(DATA.updated)}</div></div></header>
+  <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">MPK Kraków · rozkład MPK ważny od ${esc(DATA.sched||'?')} · sprawdzony ${esc(String(DATA.updated).split('-').reverse().join('.'))}</div></div></header>
   <div class="stats">
     <div class="stat"><b>${DATA.lines.length}</b><small>linii w bazie</small></div>
     <div class="stat"><b>${recClips}<span style="font-size:13px;color:var(--mute);font-weight:500"> / ${ALLSTOPS.length}</span></b><small>przystanków nagranych</small></div>

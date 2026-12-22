@@ -1,184 +1,280 @@
 #!/usr/bin/env python3
-"""Uaktualnia trasy w aplikacji zapowiedzi (data.json + geo/<linia>.json) na podstawie
-aktualnego rozkładu pobranego ze strony MPK (rozklady/db/<data>/l/*.json).
-Zmienia tylko kolejność przystanków w środku istniejących wariantów: dodaje nowe przystanki
-(np. Żwirowa) i usuwa zlikwidowane. Przystanki, których już nie używa żadna linia, idą do archiwum.
-Współrzędne nowych przystanków: GTFS stops.txt (ZTP) albo zp/stops_xy.json."""
-import csv, difflib, glob, io, json, math, os, re, sys, unicodedata, urllib.request, zipfile
+"""Trasy w aplikacji zapowiedzi (data.json + geo/<linia>.json) = aktualny rozkład ze strony MPK.
+
+Dla KAŻDEJ linii, przy każdym uruchomieniu:
+* główna trasa każdego kierunku (przystanki, kolejność, KOŃCÓWKI, na żądanie) jest brana z rozklady/db/<data>/l/<linia>.json,
+* warianty (kursy skrócone itp.) z aktualnego GTFS ZTP, tylko jeśli GTFS ma tę samą główną trasę co MPK,
+* gdy trasa się zmieniła, linia na mapie jest brana z GTFS (awaryjnie: składana z odcinków już znanych),
+* zapowiedź liniowa "Linia N, Kierunek X" jest składana od nowa, gdy zmienił się kierunek,
+* przystanki nieużywane idą do archiwum, a używane wracają z archiwum.
+Użycie lokalne: python3 tools/sync_routes.py [--dry] [katalog z rozpakowanym GTFS: A/ T/ M/]"""
+import collections, csv, difflib, glob, io, itertools, json, math, os, re, subprocess, sys, unicodedata, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 DRY = '--dry' in sys.argv
+LOCAL = next((a for a in sys.argv[1:] if os.path.isdir(a)), None)
 
-def clean(n):
-    n = re.sub(r'[\u3164\u115f\u1160\u200b\u00a0]', ' ', n)
-    return re.sub(r'\s+', ' ', n).strip()
-def base(n):
-    n = re.sub(r'\s+NŻ$', '', clean(n))
-    return re.sub(r'\s+\d{2}$', '', n).strip()
+def clean(n): return re.sub(r'\s+', ' ', re.sub(r'[\u3164\u115f\u1160\u200b\u00a0]', ' ', n)).strip()
+def base(n): return re.sub(r'\s+\d{2}$', '', re.sub(r'\s+NŻ$', '', clean(n))).strip()
 def fold(n):
     f = ''.join(c for c in unicodedata.normalize('NFD', n.lower()) if unicodedata.category(c) != 'Mn')
-    f = re.sub(r'\bsw(ietej|ietego|\.)\s*', 'sw ', f)            # św. = Świętej / Świętego
-    return re.sub(r'\s+', ' ', f).strip()
-
-def nkey(s):
-    return re.sub(r'[\s."]+', '', unicodedata.normalize('NFC', s).lower())
+    return re.sub(r'\s+', ' ', re.sub(r'\bsw(ietej|ietego|\.)\s*', 'sw ', f)).strip()
+def fseq(names):          # folded names, neighbours with the same name (platforms of one stop) once
+    return tuple(k for k, _ in itertools.groupby(fold(n) for n in names))
+def gfile(ln): return f"geo/{re.sub(r'[^0-9A-Za-z_-]', '_', ln)}.json"
 
 idx = json.load(open('rozklady/db/index.json', encoding='utf-8'))
-folder = next(s['folder'] for s in idx['schedules'] if s['sid'] == idx['current'] or s['folder'] == idx['current']) \
-    if any(s['sid'] == idx['current'] or s['folder'] == idx['current'] for s in idx['schedules']) else idx['current']
+SCH = next((s for s in idx['schedules'] if idx['current'] in (s['sid'], s['folder'])), None)
+folder = SCH['folder'] if SCH else idx['current']
 print('rozkład:', folder)
-
 D = json.load(open('data.json', encoding='utf-8'))
 
-# MPK sequences per line: list of (seq of (name, onDemand, stopId))
-def mpk_seqs(line):
-    f = f'rozklady/db/{folder}/l/{line}.json'
-    if not os.path.exists(f): return None
-    M = json.load(open(f, encoding='utf-8'))
-    out = []
-    for vid, g in M.get('vg', {}).items():
-        vids = set()
-        for e in g['el']: vids |= set((e[4] or {}).keys())
-        for v in vids:
-            seq = []
-            for e in g['el']:
-                if e[0] == 'Stop' and v in (e[4] or {}):
-                    b = base(e[2])
-                    if not seq or seq[-1][0] != b: seq.append((b, bool(e[3]), e[1], e[2]))
-            if len(seq) >= 2: out.append((vid, seq))
+def hav(a, b):
+    R = 6371000.0
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * R * math.asin(math.sqrt(h))
+
+def simplify(pts, tol=4.0):
+    if len(pts) < 3: return pts
+    lat0 = math.radians(pts[0][0]); xy = [(p[1] * 111320 * math.cos(lat0), p[0] * 110540) for p in pts]
+    keep = [False] * len(pts); keep[0] = keep[-1] = True; st = [(0, len(pts) - 1)]
+    while st:
+        i, j = st.pop(); (x1, y1), (x2, y2) = xy[i], xy[j]; dx, dy = x2 - x1, y2 - y1; L = math.hypot(dx, dy) or 1e-9
+        best, bi = 0, -1
+        for k in range(i + 1, j):
+            d = abs(dy * (xy[k][0] - x1) - dx * (xy[k][1] - y1)) / L
+            if d > best: best, bi = d, k
+        if best > tol: keep[bi] = True; st += [(i, bi), (bi, j)]
+    return [p for p, k in zip(pts, keep) if k]
+
+def along(poly, cum, pt, s0):
+    lat0 = math.radians(pt[0]); kx, ky = 111320 * math.cos(lat0), 110540; px, py = pt[1] * kx, pt[0] * ky
+    best = (1e18, s0, 0.0)
+    for i in range(s0, len(poly) - 1):
+        ax, ay = poly[i][1] * kx, poly[i][0] * ky; bx, by = poly[i + 1][1] * kx, poly[i + 1][0] * ky
+        dx, dy = bx - ax, by - ay; L2 = dx * dx + dy * dy or 1e-9
+        u = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2)); dd = (ax + u * dx - px) ** 2 + (ay + u * dy - py) ** 2
+        if dd < best[0]: best = (dd, i, u)
+        if best[0] < 400 and i > best[1] + 40: break
+    _, i, u = best
+    return cum[i] + u * (cum[i + 1] - cum[i]), i
+
+
+def despur(pts):          # no "there and back" spurs towards a stop pole
+    out = [tuple(p) for p in pts]; i = 1
+    while 0 < i < len(out) - 1:
+        a, b, c = out[i - 1], out[i], out[i + 1]
+        if hav(a, c) < 12 and hav(a, b) < 80 and hav(b, c) < 80: del out[i]; i = max(1, i - 1)
+        else: i += 1
     return out
 
-# coordinates
-XY = {k: v for k, v in json.load(open('zp/stops_xy.json', encoding='utf-8')).items()}
-GT = {}
-def load_gtfs():
-    for k in 'ATM':
+def passes(poly, cum, pt, lo, hi):      # distances (along the route) where it passes close to pt, between lo and hi
+    k = math.cos(math.radians(pt[0])) * 111320; r = []
+    for i in range(len(poly) - 1):
+        ax, ay = (poly[i][1] - pt[1]) * k, (poly[i][0] - pt[0]) * 110540; dx, dy = (poly[i + 1][1] - poly[i][1]) * k, (poly[i + 1][0] - poly[i][0]) * 110540
+        u = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy or 1e-9))); c = cum[i] + u * (cum[i + 1] - cum[i])
+        if lo <= c <= hi: r.append((c, math.hypot(ax + u * dx, ay + u * dy)))
+    m = min((d for _, d in r), default=0); return [c for c, d in r if d <= max(m + 20, 25)]
+def cumd(poly):
+    c = [0.0]
+    for a, b in zip(poly, poly[1:]): c.append(c[-1] + hav(a, b))
+    return c
+def cutpoly(poly, cum, lo, hi):
+    def at(x):
+        for i in range(len(poly) - 1):
+            if cum[i + 1] >= x and cum[i + 1] > cum[i]: u = max(0, (x - cum[i]) / (cum[i + 1] - cum[i])); return (poly[i][0] + u * (poly[i + 1][0] - poly[i][0]), poly[i][1] + u * (poly[i + 1][1] - poly[i][1]))
+        return tuple(poly[-1])
+    return [at(lo)] + [tuple(p) for p, c in zip(poly, cum) if lo + 1 < c < hi - 1] + [at(hi)]
+def make_geo(shape, xy):
+    poly = simplify(despur(shape)); cum = cumd(poly)
+    def marks():
+        st, sg = [], 0
+        for c in xy: dist, sg = along(poly, cum, c, sg); st.append(dist)
+        return st
+    st = marks()                      # cut the turning loops before the first and after the last stop
+    lo = max(passes(poly, cum, xy[0], 0, max(st[1] - 60, 0)) or [st[0]]); prev = st[-2] if len(st) > 2 else lo
+    hi = min(passes(poly, cum, xy[-1], prev + 60, cum[-1]) or [st[-1]])
+    if hi - lo > 100: poly = cutpoly(poly, cum, lo, hi); cum = cumd(poly); st = marks()
+    for i in range(1, len(st)): st[i] = max(st[i], st[i - 1])
+    return {'p': [[round(a, 5), round(b, 5)] for a, b in poly], 's': [[round(c[0], 5), round(c[1], 5), round(x)] for c, x in zip(xy, st)], 'len': round(cum[-1])}
+
+def gtfs_feeds():
+    for k in 'TAM':
+        if LOCAL:
+            p = os.path.join(LOCAL, k)
+            if os.path.isdir(p): yield k, (lambda f, p=p: open(os.path.join(p, f), encoding='utf-8-sig'))
+            continue
         try:
-            data = urllib.request.urlopen(f'https://gtfs.ztp.krakow.pl/GTFS_KRK_{k}.zip', timeout=120).read()
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                for r in csv.DictReader(io.TextIOWrapper(z.open('stops.txt'), 'utf-8-sig')):
-                    GT.setdefault((nkey(r['stop_name']), r.get('stop_desc', '').strip()), (float(r['stop_lat']), float(r['stop_lon'])))
-                    GT.setdefault((nkey(r['stop_name']), ''), (float(r['stop_lat']), float(r['stop_lon'])))
+            z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(f'https://gtfs.ztp.krakow.pl/GTFS_KRK_{k}.zip', timeout=180).read()))
+            yield k, (lambda f, z=z: io.TextIOWrapper(z.open(f), 'utf-8-sig'))
         except Exception as e:
             print('GTFS', k, 'niedostępny:', e)
 
-def coord(full):
-    m = re.match(r'(.*?)\s+(\d\d)(?:\s+NŻ)?$', full.strip())
-    name, plat = (m.group(1), m.group(2)) if m else (base(full), '')
-    return GT.get((nkey(name), plat)) or GT.get((nkey(name), '')) or (tuple(XY[name]) if name in XY else None)
 
-def dist(a, b):
-    k = math.cos(math.radians(a[0]))
-    return math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * k)
+# ---------- current MPK timetable: main route of every direction ----------
+def mpk_routes(ln):
+    f = f'rozklady/db/{folder}/l/{ln}.json'
+    if not os.path.exists(f): return None
+    M = json.load(open(f, encoding='utf-8')); out = []
+    for v in M['variants']:
+        vid = v['header']['id']; g = M.get('vg', {}).get(vid)
+        if v.get('parentId') is not None or not g: continue
+        seq = []
+        for e in g['el']:
+            if e[0] == 'Stop' and (e[4] or {}).get(vid) is not None:
+                b = base(e[2])
+                if not seq or fold(seq[-1][0]) != fold(b): seq.append((b, 1 if e[3] else 0))
+        if len(seq) >= 2: out.append(seq)
+    return out
 
-def project(poly, pt, dmin):
-    """distance along polyline of the nearest point to pt, at or after dmin"""
-    best, bd, acc = None, 1e18, 0.0
-    for i in range(len(poly) - 1):
-        a, b = poly[i], poly[i + 1]
-        seg = dist(a, b)
-        if seg > 0:
-            k = math.cos(math.radians(a[0]))
-            ax, ay = 0, 0; bx, by = (b[1] - a[1]) * 111320 * k, (b[0] - a[0]) * 111320
-            px, py = (pt[1] - a[1]) * 111320 * k, (pt[0] - a[0]) * 111320
-            t = max(0, min(1, (px * bx + py * by) / (seg * seg)))
-            d = math.hypot(px - t * bx, py - t * by)
-            along = acc + t * seg
-            if along >= dmin - 1 and d < bd: bd, best = d, (along, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-        acc += seg
-    return best
+# ---------- current GTFS: stop patterns with shapes ----------
+LN = {l['name'] for l in D['lines']}
+PAT = collections.defaultdict(dict)          # line -> {folded pattern: {...}}
+GXY = {}
+for fk, op in gtfs_feeds():
+    routes = {r['route_id']: r['route_short_name'] for r in csv.DictReader(op('routes.txt')) if r['route_short_name'] in LN}
+    trips = {r['trip_id']: r for r in csv.DictReader(op('trips.txt')) if r['route_id'] in routes}
+    stops = {r['stop_id']: (clean(r['stop_name']), float(r['stop_lat']), float(r['stop_lon'])) for r in csv.DictReader(op('stops.txt'))}
+    for n, la, lo in stops.values(): GXY.setdefault(fold(n), (la, lo))
+    seq = collections.defaultdict(list)
+    for r in csv.DictReader(op('stop_times.txt')):
+        if r['trip_id'] in trips: seq[r['trip_id']].append((int(r['stop_sequence']), r['stop_id']))
+    pat = {}
+    for tid, s in seq.items():
+        s.sort(); t = trips[tid]; k = (routes[t['route_id']], tuple(x for _, x in s)); p = pat.setdefault(k, {'n': 0, 'shape': None, 'dir': t.get('direction_id') or '0'})
+        p['n'] += 1; p['shape'] = p['shape'] or t.get('shape_id')
+    need = {p['shape'] for p in pat.values()}; shapes = collections.defaultdict(list)
+    for r in csv.DictReader(op('shapes.txt')):
+        if r['shape_id'] in need: shapes[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
+    for (ln, ids), p in pat.items():
+        names, xy = [], []
+        for i in ids:
+            n, la, lo = stops[i]
+            if names and fold(names[-1]) == fold(n): continue
+            names.append(n); xy.append((la, lo))
+        if len(names) < 2: continue
+        q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'best': 0, 'shape': None, 'dir': p['dir']})
+        q['n'] += p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
+        if len(sh) > 1 and p['n'] > q['best']: q.update(best=p['n'], shape=sh, xy=xy)
+print('GTFS: linii', len(PAT))
 
-changes, newnames, FULL = [], set(), {}
-need_geo = {}
+# ---------- fallback geometry: legs between two neighbouring stops known from any line ----------
+LEG = None
+def legs():
+    global LEG
+    if LEG is not None: return LEG
+    LEG = {}
+    for l in D['lines']:
+        if not os.path.exists(gfile(l['name'])): continue
+        G = json.load(open(gfile(l['name']), encoding='utf-8'))
+        for dr in l['dirs']:
+            for vi, v in enumerate(dr['variants']):
+                g = G.get(f"{dr['dir']}/{vi}")
+                if not g or len(g['s']) != len(v['stops']): continue
+                cum = [0.0]
+                for a, b in zip(g['p'], g['p'][1:]): cum.append(cum[-1] + hav(a, b))
+                for i in range(len(v['stops']) - 1):
+                    k = (fold(v['stops'][i]), fold(v['stops'][i + 1]))
+                    if k[0] == k[1] or k in LEG: continue
+                    a, b = g['s'][i], g['s'][i + 1]
+                    LEG[k] = [tuple(a[:2])] + [tuple(p[:2]) for p, c in zip(g['p'], cum) if a[2] < c < b[2]] + [tuple(b[:2])]
+    return LEG
+def stitch(names):
+    L = legs(); fn = [fold(n) for n in names]; shape, xy, miss = [], [], []
+    for a, b in zip(fn, fn[1:]):
+        leg = L.get((a, b)) or (L[(b, a)][::-1] if (b, a) in L else None)
+        if leg is None:
+            if a not in GXY or b not in GXY: return None
+            leg = [GXY[a], GXY[b]]; miss.append(f'{a}–{b}')
+        shape += leg if not shape else leg[1:]; xy.append(leg[0])
+    xy.append(leg[-1])
+    if miss: print('   odcinki w linii prostej:', ', '.join(miss))
+    return make_geo(shape, xy)
+
+def far(a, b, lim=90, run=300):      # does route a leave route b by >lim m on a stretch longer than run m?
+    import numpy as np
+    k = math.cos(math.radians(a[0][0])) * 111320; A, B = (np.array([(p[1] * k, p[0] * 110540) for p in q]) for q in (a, b))
+    seg = np.diff(A, axis=0); d = np.hypot(*seg.T); pts = np.vstack([A[i] + seg[i] * np.arange(0, 1, 25 / max(d[i], 25))[:, None] for i in range(len(seg))])
+    P, Q = B[:-1], np.diff(B, axis=0); L2 = np.maximum((Q ** 2).sum(1), 1e-6); cur = mx = 0
+    for x in pts:
+        t = np.clip(((x - P) * Q).sum(1) / L2, 0, 1); dd = np.sqrt((((P + Q * t[:, None]) - x) ** 2).sum(1).min())
+        cur = cur + 25 if dd > lim else 0; mx = max(mx, cur)
+    return mx > run
+def inner(g):                        # the part between the first and the last stop
+    c = [0.0]
+    for a, b in zip(g['p'], g['p'][1:]): c.append(c[-1] + hav(a, b))
+    q = [p for p, x in zip(g['p'], c) if g['s'][0][2] + 60 <= x <= g['s'][-1][2] - 60]
+    return q if len(q) > 1 else g['p']
+
+# ---------- compare and rebuild ----------
+ZC = collections.defaultdict(collections.Counter)
+for l in D['lines']:
+    for dr in l['dirs']:
+        for v in dr['variants']:
+            for s, z in zip(v['stops'], v.get('zone') or ''): ZC[fold(s)][z] += 1
+CAN = {fold(n): n for src in ('archive', 'stops') for n in D[src]}
+for l in D['lines']:
+    for dr in l['dirs']:
+        for v in dr['variants']:
+            for s in v['stops']: CAN.setdefault(fold(s), s)
+changes, notes, geoch, oldheads = [], [], [], {}
+FIX = {k.split('|')[0] for k in json.load(open('geo/fixes.json'))} if os.path.exists('geo/fixes.json') else set()
 for L in D['lines']:
-    seqs = mpk_seqs(L['name'])
-    if not seqs: continue
-    for dr in L['dirs']:
-        line_old = {fold(n) for v in dr['variants'] for n in v['stops']}
-        for vi, v in enumerate(dr['variants']):
-            old = v['stops']
-            # collapse repeated neighbours (terminus arrive/depart platforms) on both sides
-            grp = []
-            for i, n in enumerate(old):
-                if grp and fold(grp[-1][0]) == fold(n): grp[-1][1].append(i)
-                else: grp.append((n, [i]))
-            og = [g[0] for g in grp]
-            def score(s):
-                return difflib.SequenceMatcher(None, [fold(x) for x in og], [fold(x[0]) for x in s[1]], autojunk=False).ratio()
-            bvg, best = max(seqs, key=score)
-            line_new = {fold(x[0]) for g_, sq in seqs if g_ == bvg for x in sq}
-            ofold = {fold(x): x for x in old}
-            names = [ofold.get(fold(x[0])) or next((k for k in D['stops'] if fold(k) == fold(x[0])), x[0]) for x in best]
-            sm = difflib.SequenceMatcher(None, [fold(x) for x in og], [fold(x) for x in names], autojunk=False)
-            if sm.ratio() < 0.8: continue
-            new, req, zone, done, src = [], [], [], [], []
-            oreq, ozone = v.get('req') or [0] * len(old), v.get('zone') or '1' * len(old)
-            for tag, i1, i2, j1, j2 in sm.get_opcodes():
-                inner = i1 > 0 and i2 < len(og)
-                small = max(i2 - i1, j2 - j1) <= 3
-                if tag == 'equal' or not (inner and small):
-                    for gi in range(i1, i2):
-                        for i in grp[gi][1]: new.append(old[i]); req.append(oreq[i]); zone.append(ozone[i]); src.append(i)
-                    continue
-                # only stops that left the whole line go out, only stops new to the whole line come in
-                for gi in range(i1, i2):
-                    if fold(og[gi]) in line_new:
-                        for i in grp[gi][1]: new.append(old[i]); req.append(oreq[i]); zone.append(ozone[i]); src.append(i)
-                    else: done.append(('-', og[gi]))
-                prevz = ozone[grp[i1 - 1][1][-1]]
-                for j in range(j1, j2):
-                    if fold(names[j]) in line_old: continue
-                    new.append(names[j]); req.append(1 if best[j][1] else 0); zone.append(prevz)
-                    done.append(('+', names[j])); newnames.add(names[j]); src.append(None)
-                    FULL[names[j]] = best[j][3]
-            if done:
-                changes.append((L['name'], dr['dir'], vi, done))
-                v['stops'], v['req'], v['zone'] = new, req, ''.join(zone)
-                need_geo.setdefault(L['name'], {})[f"{dr['dir']}/{vi}"] = (src, list(new))
-
-for c in changes: print('linia', c[0], 'kier.', c[1], 'wariant', c[2], ' '.join(s + n for s, n in c[3]))
-if not changes:
-    print('bez zmian tras')
-
-# geometry: keep the route line and the marks of surviving stops, add marks for new stops
-if need_geo:
-    load_gtfs()
-    if len(sys.argv) > 1 and os.path.isdir(sys.argv[-1]):
-        for f in glob.glob(os.path.join(sys.argv[-1], '*', 'stops.txt')):
-            for r in csv.DictReader(open(f, encoding='utf-8-sig')):
-                GT.setdefault((nkey(r['stop_name']), r.get('stop_desc', '').strip()), (float(r['stop_lat']), float(r['stop_lon'])))
-                GT.setdefault((nkey(r['stop_name']), ''), (float(r['stop_lat']), float(r['stop_lon'])))
-missing_xy = []
-def at(poly, d):
-    acc = 0
-    for i in range(len(poly) - 1):
-        seg = dist(poly[i], poly[i + 1])
-        if acc + seg >= d and seg > 0:
-            t = (d - acc) / seg
-            return [round(poly[i][0] + t * (poly[i + 1][0] - poly[i][0]), 5), round(poly[i][1] + t * (poly[i + 1][1] - poly[i][1]), 5), round(d)]
-        acc += seg
-    return [poly[-1][0], poly[-1][1], round(acc)]
-for line, vs in need_geo.items():
-    gf = f'geo/{line}.json'
-    if not os.path.exists(gf): continue
-    G = json.load(open(gf, encoding='utf-8'))
-    for key, (src, names) in vs.items():
-        if key not in G: continue
-        g = G[key]; poly = [p[:2] for p in g['p']]; marks = g['s']
-        out = [list(marks[i]) if i is not None and i < len(marks) else None for i in src]
-        for j, m in enumerate(out):
-            if m is not None: continue
-            lo = max([out[k][2] for k in range(j) if out[k]] or [0])
-            hi = min([out[k][2] for k in range(j + 1, len(out)) if out[k]] or [g.get('len', 1e9)])
-            xy = coord(FULL.get(names[j], names[j]))
-            pr = project(poly, xy, lo) if xy else None
-            if pr and pr[0] <= hi + 1: out[j] = [round(pr[1], 5), round(pr[2], 5), round(pr[0])]
+    ln = L['name']; mains = mpk_routes(ln); pats = PAT.get(ln, {})
+    if not mains: notes.append(f'{ln}: brak trasy w rozkładzie MPK'); continue
+    gf = gfile(ln); G = json.load(open(gf, encoding='utf-8')) if os.path.exists(gf) else {}; G2 = {}; G0 = json.dumps(G)
+    # keep direction ids of the app: pair every MPK direction with the most similar old one
+    old = {dr['dir']: dr for dr in L['dirs']}; ids = list(old) + [str(i) for i in range(9) if str(i) not in old]
+    sim = lambda s, d: difflib.SequenceMatcher(None, fseq([x[0] for x in s]), fseq(old[d]['variants'][0]['stops']), autojunk=False).ratio() if d in old else 0
+    cand = ids[:max(len(mains), len(old))]
+    perm = max(itertools.permutations(cand, len(mains)), key=lambda p: sum(sim(s, d) for s, d in zip(mains, p))) if len(mains) <= 4 else ids[:len(mains)]
+    dirs = []; lch = []
+    for s, d in sorted(zip(mains, perm), key=lambda x: x[1]):
+        mf = fseq([x[0] for x in s]); od = old.get(d); ov = {}
+        for vi, v in enumerate(od['variants'] if od else []): ov.setdefault(fseq(v['stops']), (vi, v))
+        P = pats.get(mf); req = {fold(n): r for n, r in s}
+        want = [(mf, [x[0] for x in s], P)]
+        if P:
+            others = sorted([(f, q) for f, q in pats.items() if f != mf and q['dir'] == P['dir'] and f not in {fseq([x[0] for x in m]) for m in mains}], key=lambda x: -x[1]['n'])
+            want += [(f, q['names'], q) for f, q in others if q['n'] >= max(2, P['n'] * .1)][:3]
+        else:
+            notes.append(f'{ln}: trasy {s[0][0]} → {s[-1][0]} nie ma w GTFS')
+            if mf in ov: want += [(f, v['stops'], None) for f, (vi, v) in ov.items() if f != mf]      # main route unchanged: keep its variants
+        var = []
+        for f, names, q in want:
+            key = f'{d}/{len(var)}'
+            if f in ov:
+                vi, v = ov[f]; g = G.get(f'{d}/{vi}'); v = dict(v)
+                if q: v['trips'] = q['n']
+                if g and q and q['shape'] and ln not in FIX and len(g['s']) == len(v['stops']):
+                    ng = make_geo(q['shape'], q['xy'])
+                    if far(inner(ng), g['p']) or far(inner(g), ng['p']):
+                        if len(v['stops']) != len(q['xy']): v['stops'], v['req'], v['zone'] = zip(*[(a, b, c) for i, (a, b, c) in enumerate(zip(v['stops'], v['req'], v['zone'])) if i == 0 or fold(v['stops'][i - 1]) != fold(a)]); v['stops'], v['req'], v['zone'] = list(v['stops']), list(v['req']), ''.join(v['zone'])
+                        g = ng; geoch.append(f"{ln} → {v['stops'][-1]}")
             else:
-                if not xy: missing_xy.append(names[j])
-                out[j] = at(poly, (lo + hi) / 2)
-        g['s'] = out
-    if not DRY: json.dump(G, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+                nm = [CAN.get(fold(n), n) for n in names]; oz = {fold(a): z for v0 in (od['variants'] if od else []) for a, z in zip(v0['stops'], v0.get('zone') or '')}; z = []
+                for n in nm: z.append(oz.get(fold(n)) or (ZC[fold(n)].most_common(1)[0][0] if ZC[fold(n)] else (z[-1] if z else '1')))
+                v = {'stops': nm, 'req': [req.get(fold(n), 0) for n in nm], 'trips': q['n'] if q else (od['variants'][0]['trips'] if od else 1), 'head': nm[-1], 'zone': ''.join(z)}
+                g = make_geo(q['shape'], q['xy']) if q and q['shape'] else stitch(nm)
+            v['req'] = [req.get(fold(n), r) for n, r in zip(v['stops'], v.get('req') or [0] * len(v['stops']))]
+            var.append(v)
+            if g: G2[key] = g
+        of = [fseq(v['stops']) for v in (od['variants'] if od else [])]; nf = [fseq(v['stops']) for v in var]
+        if of != nf:
+            lch.append(('NOWA TRASA ' if not of or of[0] != nf[0] else 'warianty ') + f"{var[0]['stops'][0]} → {var[0]['stops'][-1]}" + (f" (było: {od['variants'][0]['stops'][0]} → {od['variants'][0]['stops'][-1]})" if of and of[0] != nf[0] else ''))
+        dirs.append({**(od or {}), 'dir': d, 'head': var[0]['stops'][-1], 'variants': var})
+        oldheads[(ln, d)] = od['head'] if od else None
+    if lch or len(dirs) != len(L['dirs']): changes.append((ln, lch))
+    L['dirs'] = dirs
+    for g in G2.values():
+        for a, b in zip(g['s'], g['s'][1:]):
+            if b[2] < a[2]: b[2] = a[2]
+    if json.dumps(G2) != G0 and not DRY: json.dump(G2, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+for ln, c in changes: print('linia', ln, '|', ' ; '.join(c))
+print('zmienione linie:', len(changes)); print('nowy przebieg na mapie:', ', '.join(geoch) or '-')
+for n in notes: print('uwaga', n)
 
 # archive -> back in use, and one spelling everywhere: a recording whose name differs from the
 # timetable's only in spelling (e.g. "Świętej Gertrudy" vs "św. Gertrudy") is renamed to the timetable's name
@@ -208,9 +304,63 @@ for n in list(D['stops']):
     if n not in used:
         e = D['stops'].pop(n); e['n'] = f'nieużywany od {folder}'; D['archive'][n] = e; moved.append(n)
 if moved: print('do archiwum:', ', '.join(moved))
-nores = sorted(n for n in newnames if n not in D['stops'])
+nores = sorted(n for n in used if n not in D['stops'])
 if nores: print('brak nagrania:', ', '.join(nores))
-if missing_xy: print('brak współrzędnych:', ', '.join(sorted(set(missing_xy))))
-D['updated'] = __import__('datetime').date.today().isoformat()
+
+# ---------- line announcements follow the directions ----------
+def a_load(b):
+    import numpy as np
+    return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-ac', '1', '-ar', '44100', '-f', 's16le', '-'],
+                                         input=b, capture_output=True).stdout, dtype=np.int16).astype('float32') / 32768
+def compose_intro(num_mp3, head_mp3):
+    import numpy as np
+    sp = {x['name']: x['f'] for x in json.load(open('special/list.json', encoding='utf-8'))}
+    parts = [a_load(open(sp['Linia'], 'rb').read()), a_load(num_mp3), a_load(open(sp['Kierunek'], 'rb').read()), a_load(head_mp3)]
+    out = [np.zeros(int(.15 * 44100), 'float32')]
+    for i, x in enumerate(parts):
+        m = np.abs(x) > 0.015
+        if m.any(): x = x[max(0, np.argmax(m) - 441): len(x) - np.argmax(m[::-1]) + 2205]
+        s = x[np.abs(x) > 0.01]; r = float(np.sqrt(np.mean(s ** 2))) if len(s) else 0
+        if r: x = x * min(10 ** (-22.5 / 20) / r, 0.97 / (np.abs(x).max() or 1))
+        out.append(x); out.append(np.zeros(int([.25, .85, .8, .4][i] * 44100), 'float32'))
+    pcm = (np.clip(np.concatenate(out), -1, 1) * 32767).astype(np.int16).tobytes()
+    return subprocess.run(['ffmpeg', '-v', 'error', '-f', 's16le', '-ar', '44100', '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '96k',
+                           '-write_xing', '0', '-id3v2_version', '0', '-f', 'mp3', '-'], input=pcm, capture_output=True).stdout
+
+
+PACK = {'k': None, 'buf': b''}
+def add_audio(mp3):
+    if PACK['k'] is None: PACK['k'] = D['npacks']
+    off = len(PACK['buf']); PACK['buf'] += mp3
+    return PACK['k'], [off, len(mp3)]
+def clip(e, t): return open(f"packs/{e['k']:03d}.mp3", 'rb').read()[e[t][0]:sum(e[t])]
+made, lost, noint = [], [], []
+for L in D['lines']:
+    ln = L['name']; terms = {}                       # wanted announcement -> destination
+    said = {}                                        # destination -> recording we have now
+    for dr in L['dirs']:
+        k = f"{ln}|{dr['dir']}"; h = oldheads.get((ln, dr['dir'])) or dr['head']
+        if k in D['intros']: said[fold(h)] = D['intros'].pop(k)
+        terms[k] = dr['head']
+        for v in dr['variants']:
+            if fold(v['stops'][-1]) != fold(dr['head']): terms[f"{ln}@{v['stops'][-1]}"] = v['stops'][-1]
+    for k in [k for k in D['intros'] if k.split('@')[0] == ln or k.split('|')[0] == ln]:
+        e = D['intros'].pop(k)
+        if '@' in k: said.setdefault(fold(k.split('@')[1]), e)
+    for k, dest in terms.items():
+        e = said.get(fold(dest))
+        if e is None and ln in D.get('nums', {}):
+            h = D['stops'].get(dest) or D['archive'].get(dest)
+            if h:
+                try: p, a = add_audio(compose_intro(clip(D['nums'][ln], 'a'), clip(h, 'p'))); e = {'k': p, 'a': a}; made.append(f'{ln} → {dest}')
+                except Exception as x: print('zapowiedź liniowa', ln, x)
+        if e: D['intros'][k] = e
+        elif '|' in k: noint.append(ln)
+print('nowe zapowiedzi liniowe:', ', '.join(made) or '-'); print('bez zapowiedzi liniowej:', ', '.join(dict.fromkeys(noint)) or '-')
+
+D['sched'] = folder                                   # the timetable the routes come from
+D['updated'] = __import__('datetime').date.today().isoformat()   # when it was last checked
 if not DRY:
+    if PACK['buf']:
+        open(f"packs/{PACK['k']:03d}.mp3", 'wb').write(PACK['buf']); D['npacks'] = PACK['k'] + 1
     json.dump(D, open('data.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

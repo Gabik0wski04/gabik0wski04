@@ -2,6 +2,9 @@ name: rozklady-mpk
 on:
   schedule:
     - cron: '17 2 * * *'
+    - cron: '23 4 * * *'
+    - cron: '41 10 * * *'
+    - cron: '37 18 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,6 +31,9 @@ jobs:
         continue-on-error: true
         run: python3 tools/sync_routes.py
       - if: always()
+        continue-on-error: true
+        run: python3 tools/build_zp.py
+      - if: always()
         run: |
-          git add rozklady/db data.json geo packs
+          git add -A rozklady/db data.json geo packs zp
           git diff --cached --quiet || (git commit -m "Rozkłady MPK: aktualizacja $(date +%F)" && git pull --rebase && git push)
