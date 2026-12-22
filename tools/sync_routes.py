@@ -189,10 +189,10 @@ for fk, op in gtfs_feeds():
         if r['trip_id'] in trips: seq[r['trip_id']].append((int(r['stop_sequence']), r['stop_id']))
     pat = {}
     for tid, s in seq.items():
-        s.sort(); t = trips[tid]; k = (routes[t['route_id']], tuple(x for _, x in s)); p = pat.setdefault(k, {'n': 0, 'live': 0, 'shape': None, 'dir': t.get('direction_id') or '0'}); lv = t['service_id'] in live
+        s.sort(); t = trips[tid]; k = (routes[t['route_id']], tuple(x for _, x in s)); p = pat.setdefault(k, {'n': 0, 'live': 0, 'svc': collections.Counter(), 'shape': None, 'dir': t.get('direction_id') or '0'}); lv = t['service_id'] in live
         p['n'] += 1
         if p['shape'] is None or (lv and not p['live']): p['shape'] = t.get('shape_id')
-        p['live'] += lv
+        p['live'] += lv; p['svc'][t['service_id']] += 1
     need = {p['shape'] for p in pat.values()}; shapes = collections.defaultdict(list)
     for r in csv.DictReader(op('shapes.txt')):
         if r['shape_id'] in need: shapes[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
@@ -203,8 +203,8 @@ for fk, op in gtfs_feeds():
             if names and fold(names[-1]) == fold(n): continue
             names.append(n); xy.append((la, lo))
         if len(names) < 2: continue
-        q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'live': 0, 'best': 0, 'shape': None, 'dir': p['dir']})
-        q['n'] += p['n']; q['live'] += p['live']; w = p['live'] * 10000 + p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
+        q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'live': 0, 'svc': collections.Counter(), 'best': 0, 'shape': None, 'dir': p['dir']})
+        q['n'] += p['n']; q['live'] += p['live']; q['svc'].update(p['svc']); w = p['live'] * 10000 + p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
         if len(sh) > 1 and w > q['best']: q.update(best=w, shape=sh, xy=xy)
 print('GTFS: linii', len(PAT))
 
@@ -291,7 +291,7 @@ for L in D['lines']:
         want = [(mf, [x[0] for x in s], P)]
         if P:
             others = sorted([(f, q) for f, q in pats.items() if f != mf and q['dir'] == P['dir'] and f not in {fseq([x[0] for x in m]) for m in mains}], key=lambda x: -x[1]['n'])
-            ok = [(f, q) for f, q in others if q['n'] >= max(2, P['n'] * .1)]
+            ok = [(f, q) for f, q in others if (ln, f) in KNOWN or any(c >= P['svc'][x] * .1 for x, c in q['svc'].items() if P['svc'][x])]      # 10 % of the trips on some kind of day
             gone = fseq(od['variants'][0]['stops']) if od else None       # a replaced main route does not stay as a variant
             LATER += [f"{ln}: {q['names'][0]} → {q['names'][-1]}" for f, q in ok if not q['live'] and (ln, f) not in KNOWN]
             want += [(f, q['names'], q) for f, q in ok if q['live'] or ((ln, f) in KNOWN and f != gone)][:3]        # not in force yet -> wait
@@ -424,16 +424,18 @@ if AS:
     route = lambda l: [[r['dir'], r['head'], [[v['stops'], v['req']] for v in r['variants']]] for r in l['dirs']] if l else None
     ch = [l for l in D['lines'] if l['dirs'] and (route(l) != route(b.get(l['name'])) or GEOOUT.get(l['name'], (0,))[0])]
     OFF = sorted(l['name'] for l in D['lines'] if l.get('off'))
+    main = lambda l: [[r[0], r[1], r[2][0]] for r in route(l)] if l else None      # only the main routes, without variants
     names = {l['name'] for l in ch}; ofline = lambda k: re.split(r'[|@]', k)[0]
     used = {s for l in ch for r in l['dirs'] for v in r['variants'] for s in v['stops']}
     json.dump({'sched': folder, 'from': SCH['from'][:10], 'lines': ch, 'gone': GONE, 'off': OFF,
-               'changed': sorted((l['name'] for l in ch if route(l) != route(b.get(l['name']))), key=lambda x: (int(re.match(r'\d+', x).group()) if re.match(r'\d+', x) else 10**6, x)),
+               'changed': sorted((l['name'] for l in ch if main(l) != main(b.get(l['name']))), key=lambda x: (int(re.match(r'\d+', x).group()) if re.match(r'\d+', x) else 10**6, x)),
+               'variants': sorted(l['name'] for l in ch if main(l) == main(b.get(l['name'])) and route(l) != route(b.get(l['name']))),
                'new': sorted(names - set(b)), 'intros': {k: e for k, e in D['intros'].items() if ofline(k) in names},
                'stops': {n: D['stops'][n] for n in used if n in D['stops'] and n not in BASE['stops'] and n not in BASE['archive']}},
               open(f'{out}/data.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     for n in names: json.dump(GEOOUT[n][1], open(f"{out}/{os.path.basename(gfile(n))}", 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     if PACK['buf']: open(f'{out}/pack.mp3', 'wb').write(PACK['buf'])
-    print('trasy od', folder, '| zmiany:', sorted(names), '| nie kursują:', OFF, '| znikają:', GONE); sys.exit(0)
+    print('trasy od', folder, '| zmiany (z wariantami i mapą):', sorted(names), '| nie kursują:', OFF, '| znikają:', GONE); sys.exit(0)
 
 D['sched'] = folder                                   # the timetable the routes come from
 D['updated'] = __import__('datetime').date.today().isoformat()   # when it was last checked

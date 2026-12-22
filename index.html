@@ -136,7 +136,7 @@ async function setDate(f){
 function geoURL(line,fn){return OV&&OV.lines.some(l=>l.name===line)?`trasy/${TSEL}/${fn}.json`:`geo/${fn}.json`}
 function datesHTML(line){
   if(!FUT.length) return '';
-  const has=f=>line&&[f.changed,f.new,f.gone,f.off].some(a=>(a||[]).includes(line));
+  const has=f=>line&&[f.changed,f.variants,f.new,f.gone,f.off].some(a=>(a||[]).includes(line));
   const c=(f,t,on)=>`<button class="chip ${on?'on':''}" data-date="${esc(f)}">${esc(t)}</button>`;
   return `<div class="tabs" style="align-items:center"><span style="color:var(--mute);font-size:13px">Trasy z rozkładu:</span>${c('',`Aktualny (od ${BASE.sched})`,!TSEL)}${FUT.map(f=>c(f.folder,`od ${f.folder}${has(f)?' •':''}`,TSEL===f.folder)).join('')}</div>`;
 }
@@ -144,7 +144,7 @@ function bindDates(){document.querySelectorAll('[data-date]').forEach(b=>b.oncli
 function changesHTML(){
   if(!OV) return '';
   const L=(t,a)=>a&&a.length?`<div style="margin:6px 0"><b>${t}:</b> ${a.map(n=>`<button class="chip" style="padding:3px 10px;margin:2px" data-go="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:'';
-  return `<div class="empty-note" style="text-align:left">Trasy, które będą obowiązywać od ${esc(OV.sched)}.${L('Zmienione trasy',OV.changed.filter(n=>!OV.new.includes(n)))}${L('Nowe linie',OV.new)}${L('Nie kursują',OV.off)}${OV.gone.length?`<div><b>Znikają:</b> ${OV.gone.map(esc).join(', ')}</div>`:''}</div>`;
+  return `<div class="empty-note" style="text-align:left">Trasy, które będą obowiązywać od ${esc(OV.sched)}.${L('Zmienione trasy',OV.changed.filter(n=>!OV.new.includes(n)))}${L('Zmienione tylko warianty (kursy skrócone itp.)',OV.variants)}${L('Nowe linie',OV.new)}${L('Nie kursują',OV.off)}${OV.gone.length?`<div><b>Znikają:</b> ${OV.gone.map(esc).join(', ')}</div>`:''}</div>`;
 }
 let DATA=null, BYNAME={}, downloads=null;
 const S={filter:'',onlyRec:false,dir:{},variant:{}};
@@ -217,7 +217,7 @@ const ZONE={'1':{name:'Uwaga! Ostatni przystanek w pierwszej strefie biletowej',
  '3':{name:'Uwaga! Ostatni przystanek w trzeciej strefie biletowej',f:'special/uwaga-ostatni-przystanek-w-trzeciej-strefie-biletowej.mp3'}};
 function lineView(name){
   const l=DATA.lines.find(x=>x.name===name); if(!l){location.hash='';return}
-  const chg=OV&&OV.changed.includes(name)?(OV.new.includes(name)?'Nowa linia od '+OV.sched:'Zmiana trasy od '+OV.sched):'';
+  const chg=OV&&OV.changed.includes(name)?(OV.new.includes(name)?'Nowa linia od '+OV.sched:'Zmiana trasy od '+OV.sched):OV&&(OV.variants||[]).includes(name)?'Trasa podstawowa bez zmian, inne są tylko warianty (od '+OV.sched+')':'';
   document.title='Linia '+l.name+' – zapowiedzi';
   if(S.dir[name]===undefined){const withRec=l.dirs.find(d=>DATA.intros[name+'|'+d.dir]);S.dir[name]=(withRec||l.dirs[0]).dir}
   const d=l.dirs.find(x=>x.dir===S.dir[name])||l.dirs[0];

@@ -9,7 +9,7 @@ for s in S:
     if s['from'] <= cur['from']: continue
     r = subprocess.run([sys.executable, 'tools/sync_routes.py'] + sys.argv[1:], env={**os.environ, 'AS': s['folder']}); f = f"trasy/{s['folder']}/data.json"
     if r.returncode or not os.path.exists(f): print('BŁĄD', s['folder']); continue
-    d = json.load(open(f, encoding='utf-8')); out.append({'folder': s['folder'], 'changed': d['changed'], 'new': d['new'], 'gone': d['gone'], 'off': d['off']})
+    d = json.load(open(f, encoding='utf-8')); out.append({'folder': s['folder'], 'changed': d['changed'], 'variants': d['variants'], 'new': d['new'], 'gone': d['gone'], 'off': d['off']})
 for d in os.listdir('trasy'):
     if os.path.isdir(f'trasy/{d}') and d not in {o['folder'] for o in out}: shutil.rmtree(f'trasy/{d}')
 json.dump({'current': cur['folder'], 'future': out}, open('trasy/index.json', 'w', encoding='utf-8'), ensure_ascii=False)
