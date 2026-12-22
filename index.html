@@ -376,7 +376,8 @@ const TABS=[['','Linie'],['przystanki','Przystanki'],['specjalne','Specjalne'],[
 function tabsHTML(cur){return `<div class="tabs">${TABS.map(([h,t])=>`<button class="chip ${h===cur?'on':''}" data-tab="${h}">${t}</button>`).join('')}<a class="chip" href="sterownik.html" target="sterownik" rel="noopener" style="text-decoration:none">Sterownik ↗</a><a class="chip" href="rozklady.html" target="rozklady" rel="noopener" style="text-decoration:none">Rozkłady ↗</a><span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Głos: ${[['new','Ulepszony'],['org','Oryginał']].map(([v,t])=>`<button class="chip ${v===VOICE?'on':''}" data-voice="${v}" title="Dotyczy nagrań z usuniętym szumem">${t}</button>`).join('')}</span><span style="display:inline-flex;gap:4px;align-items:center;color:var(--mute);font-size:13px">Pobieranie: ${fmtHTML()}</span></div>`}
 function bindTabs(){document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab});bindFmt()}
 function isLineIntro(k){return /^Linia \S+$/.test(k)}
-function archStops(){return Object.fromEntries(Object.entries(DATA.archive||{}).filter(([k])=>!isLineIntro(k)))}
+function isLineFull(k){return /^Linia \S+ Kierunek /.test(k)}  // whole announcement of a withdrawn line
+function archStops(){return Object.fromEntries(Object.entries(DATA.archive||{}).filter(([k])=>!isLineIntro(k)&&!isLineFull(k)))}
 function bindRows(){
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p; if(Q.single===i&&!au.paused){stop();return} playQueue([i],true)});
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{const it=current.items[+b.dataset.sd];mp3Save(kname(it.name),it.rec)});
@@ -402,17 +403,17 @@ async function specialView(){
 function archiveView(){
   document.title='Archiwum – zapowiedzi';
   const AR=DATA.archive||{}, sub=S.archTab||'l', q=S.aq||'', ql=q.trim().toLowerCase();
-  const lines=Object.keys(AR).filter(isLineIntro).sort((a,b)=>numSort(a.slice(6),b.slice(6)));
+  const lines=Object.keys(AR).filter(k=>isLineIntro(k)||isLineFull(k)).sort((a,b)=>numSort(a.split(' ')[1],b.split(' ')[1])||a.length-b.length);
   const AS=archStops(), stops=Object.keys(AS).sort((a,b)=>a.localeCompare(b,'pl'));
   const list=sub==='l'?lines:stops.filter(k=>!ql||k.toLowerCase().includes(ql));
   current={line:{name:'archiwum'},dir:{head:sub==='l'?'linie':'przystanki'},items:list.map(k=>({kind:'stop',name:k,arch:true,rec:{e:AR[k],t:'p'}}))};
   $('#app').innerHTML=`
-  <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">Archiwum · ${lines.length} linii, ${stops.length} przystanków</div></div></header>
+  <header class="top"><div><h1><span class="led">ZAPOWIEDZI</span></h1><div class="sub">Archiwum · ${lines.filter(isLineIntro).length} linii, ${stops.length} przystanków</div></div></header>
   ${tabsHTML('archiwum')}
-  <div class="tabs"><button class="chip ${sub==='l'?'on':''}" id="aL">Linie (${lines.length})</button><button class="chip ${sub==='s'?'on':''}" id="aS">Przystanki (${stops.length})</button></div>
-  <p class="empty-note">${sub==='l'?'Numery linii, których nie ma w obecnym rozkładzie.':'Nagrania przystanków, których nie ma w obecnym rozkładzie: dawne nazwy i zlikwidowane przystanki.'}</p>
+  <div class="tabs"><button class="chip ${sub==='l'?'on':''}" id="aL">Linie (${lines.filter(isLineIntro).length})</button><button class="chip ${sub==='s'?'on':''}" id="aS">Przystanki (${stops.length})</button></div>
+  <p class="empty-note">${sub==='l'?'Numery i zapowiedzi linii, których nie ma w obecnym rozkładzie.':'Nagrania przystanków, których nie ma w obecnym rozkładzie: dawne nazwy i zlikwidowane przystanki.'}</p>
   ${sub==='s'?`<div class="search"><input id="aq" type="search" placeholder="Szukaj przystanku…" value="${esc(q)}" autocomplete="off"></div>`:''}
-  <div class="list">${current.items.map((it,i)=>`<div class="row has" data-i="${i}"><div class="nm"><b>${esc(sub==='l'?it.name.slice(6):it.name)}</b></div>
+  <div class="list">${current.items.map((it,i)=>`<div class="row has" data-i="${i}"><div class="nm"><b>${esc(sub==='l'?it.name.slice(6).replace(' Kierunek ',' → '):it.name)}</b></div>
       <button class="ib play" data-p="${i}" aria-label="Odtwórz">${I.play}</button><button class="ib" data-sd="${i}" aria-label="Pobierz">${I.dl}</button></div>`).join('')||'<div class="row"><div class="nm">Brak wyników</div></div>'}</div>`;
   bindTabs();
   $('#aL').onclick=()=>{S.archTab='l';archiveView()};$('#aS').onclick=()=>{S.archTab='s';archiveView()};
