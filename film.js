@@ -4,7 +4,9 @@
 (function () {
   'use strict';
   const W = 1080, H = 1920, FPS = 30;
-  const SPEEDS = { slow: 110, normal: 200, fast: 380 };           // metres per second of travel
+  const SPEEDS = { slow: 260, normal: 480, fast: 850 };           // metres per second of travel
+  const CAM = { zoom: 14.3, pitch: 52 };                          // the camera keeps this view all along the route, north up
+  const RAMP = 0.12;                                              // seconds of soft start / stop, constant speed in between
   const STYLES = {
     sat: {
       version: 8,
@@ -138,6 +140,13 @@
     return out;
   }
   const ease = u => u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+  const smooth = u => u * u * u * (u * (u * 6 - 15) + 10);
+  function cruise(u, T) {                   // share of the way after share u of the time T: even speed, tiny ramps at the ends
+    const r = Math.min(0.5, RAMP / T), v = 1 / (1 - r);
+    if (u < r) return v * u * u / (2 * r);
+    if (u > 1 - r) return 1 - v * (1 - u) * (1 - u) / (2 * r);
+    return v * (u - r / 2);
+  }
   const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -236,7 +245,7 @@
     }
     return { fs: 30, lines: [text] };
   }
-  function drawSign(c, name, tram, req, k, zone) {
+  function drawSign(c, name, tram, req, k, zone, grow) {
     if (k <= 0) return;
     const img = IMG[tram ? 'tram' : 'bus'];
     const iw = 560, ih = img ? iw * img.height / img.width : 700;
@@ -244,8 +253,8 @@
     const zfs = 40, zh = zone ? zfs * 1.4 : 0;                      // "(Granica Strefy Biletowej)" under the name
     const cw = iw + 80, ch = ih + 160 + (L.lines.length - 1) * L.fs * 1.15 + zh, x = (W - cw) / 2, y = (H - ch) / 2 - 60;
     c.save();
-    c.globalAlpha = Math.min(1, k * 1.4);
-    const sc = 0.85 + 0.15 * ease(Math.min(1, k));
+    c.globalAlpha = k;
+    const sc = grow;
     c.translate(W / 2, y + ch / 2); c.scale(sc, sc); c.translate(-W / 2, -(y + ch / 2));
     c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 30; c.fillStyle = 'rgba(255,255,255,.95)';
     rr(c, x, y, cw, ch, 34); c.fill(); c.shadowBlur = 0;
@@ -424,15 +433,27 @@
     const S = ui.scene || {};
     if (S.head && ui.map) { const p = ui.map.project([S.head[1], S.head[0]]); drawKm(c, { x: p.x * 2, y: p.y * 2 }, S.km || 0); }
     drawLED(c, ui.num, ui.text, ui.changed, t);
-    if (S.sign) drawSign(c, S.sign.name, ui.opts.tram, S.sign.req, Math.min(1, (t - S.sign.t0) / 0.25) * Math.max(0, Math.min(1, 1 - (t - S.sign.out) / 0.25)), S.sign.zone);
+    if (S.sign) {                           // pops up, keeps growing slowly while the announcement plays, fades out on the move
+      const a = Math.max(0, t - S.sign.t0), pop = 1 - (1 - Math.min(1, a / 0.2)) ** 3;
+      const k = Math.min(1, a / 0.12) * Math.max(0, Math.min(1, 1 - (t - S.sign.out) / 0.3));
+      drawSign(c, S.sign.name, ui.opts.tram, S.sign.req, k, S.sign.zone, (0.35 + 0.57 * pop) + 0.08 * Math.min(1.1, a / (S.sign.out - S.sign.t0)));
+    }
     c.font = '24px Arial, Helvetica, sans-serif'; c.fillStyle = 'rgba(255,255,255,.75)'; c.textAlign = 'right'; c.textBaseline = 'alphabetic';
     c.fillText(ATTR[ui.style], W - 20, H - 20);
+  }
+  // the audio clock moves in uneven steps on many phones: follow it with the screen's own steady clock
+  function filmClock() {
+    const a = run.aud.ac.currentTime - run.base, now = performance.now() / 1000;
+    if (run.ck === undefined || Math.abs(a - run.ck) > 0.12) run.ck = a;
+    else { run.ck += now - run.ckAt; run.ck += (a - run.ck) * 0.04; }
+    run.ckAt = now;
+    return run.ck;
   }
   function loop() {
     if (!ui) return;
     if (!ui.offline) {                      // while an offline render runs it draws the frames itself
       let t = performance.now() / 1000;
-      if (run && run.live) { t = run.aud.ac.currentTime - run.base; applyState(run.plan, t); try { ui.map.redraw(); } catch (e) {} }
+      if (run && run.live) { t = filmClock(); applyState(run.plan, t); try { ui.map.redraw(); } catch (e) {} }
       compose(t);
     }
     ui.raf = requestAnimationFrame(loop);
@@ -449,7 +470,7 @@
     m.setPaintProperty('route-c', 'line-gradient', grad('#5a0000', d >= G.len ? 1 : p));
   }
   // ---------- 3D bus (generic low-floor city bus, 12 m or 18 m articulated), drawn as stacked extrusions ----------
-  const BUS_SCALE = 4;                      // models are enlarged so they read well from the film camera
+  const BUS_SCALE = 10;                     // models are enlarged so they read well from the film camera
   const BUS = {                             // sections: [front, rear] metres behind the front end
     solo: [[0, 12]],
     art: [[0, 10.4], [11.0, 18.0]],
@@ -490,7 +511,7 @@
     return lo;
   }
   function busFeatures(G, d, type) {
-    const tram = type === 'tram', k = tram ? 3 : BUS_SCALE, W2 = (tram ? 2.4 : 2.55) * k, out = [];
+    const tram = type === 'tram', k = tram ? 7 : BUS_SCALE, W2 = (tram ? 2.4 : 2.55) * k, out = [];
     const NAVY = '#163a8c', WHITE = '#f4f6f9', GLASS = '#0f1c3a', DARK = '#0a1226';
     const feat = (ring, b, h, c) => out.push({ type: 'Feature', properties: { b: b * k, h: h * k, c }, geometry: { type: 'Polygon', coordinates: [ring] } });
     // place every section as a straight rigid box: front on the route, rear where the route is exactly one body length away
@@ -638,27 +659,14 @@
       t += hold;
       if (i === n - 1) break;
       const d0 = G.stops[i][2], d1 = Math.max(d0, G.stops[i + 1][2]), L = d1 - d0;
-      const dur = Math.max(1.4, L / speed), zoom = L > 2500 ? 14.6 : L > 1200 ? 15.3 : 16;
-      segs.push({ k: 'trav', i, t0: t, t1: t + dur, d0, L, zoom });
+      const dur = Math.max(0.5, L / speed + RAMP);
+      segs.push({ k: 'trav', i, t0: t, t1: t + dur, d0, L });
       t += dur;
     }
     segs.push({ k: 'tail', t0: t, t1: t + 0.9 }); t += 0.9;
     segs.push({ k: 'back', t0: t, t1: t + 2.5 }); t += 2.5;
     segs.push({ k: 'end', t0: t, t1: t + 1.5 }); t += 1.5;
     const P = { segs, audio, signs, T: t, G };
-    // camera bearing, simulated frame by frame so that preview and recording are identical
-    const N = Math.ceil(t * FPS) + 2, bears = new Float32Array(N);
-    let bear = bearing(G.pts[0], at(G, 250).p); P.bear0 = bear;
-    for (let f = 0; f < N; f++) {
-      const sg = segAt(P, f / FPS);
-      if (sg.k === 'trav') {
-        const u = Math.min(1, (f / FPS - sg.t0) / (sg.t1 - sg.t0)), d = sg.d0 + sg.L * ease(u);
-        const a = at(G, Math.max(0, d - 60)).p, b = at(G, Math.min(G.len, d + 220)).p;
-        if (hav(a, b) > 5) bear += angDiff(bear, bearing(a, b)) * 0.15;
-      }
-      bears[f] = bear;
-    }
-    P.bears = bears;
     return P;
   }
   function segAt(P, t) {
@@ -668,27 +676,29 @@
     return S[lo];
   }
   function lerp(a, b, u) { return a + (b - a) * u; }
+  // camera target at distance d: the route averaged over a short stretch, so small kinks do not shake the picture
+  function camPoint(G, d) {
+    let a = 0, b = 0, w = 0;
+    for (let k = -6; k <= 6; k++) { const q = posAt(G, d + k * 12), g = 7 - Math.abs(k); a += q[0] * g; b += q[1] * g; w += g; }
+    return [a / w, b / w];
+  }
+  // flight between the overview (e = 0) and the route camera (e = 1): the target glides evenly towards the centre while zooming
+  function flight(ov, p, e) {
+    const zoom = lerp(ov.zoom, CAM.zoom, e), f = (1 - e) * 2 ** (ov.zoom - zoom);
+    return { center: [p[1] + (ov.center[0] - p[1]) * f, p[0] + (ov.center[1] - p[0]) * f], zoom, pitch: CAM.pitch * e, bearing: 0 };
+  }
   function stateAt(P, t) {
     const G = P.G, sg = segAt(P, Math.max(0, Math.min(P.T, t)));
-    const bear = P.bears[Math.max(0, Math.min(P.bears.length - 1, Math.round(t * FPS)))];
     const u = Math.max(0, Math.min(1, (t - sg.t0) / ((sg.t1 - sg.t0) || 1)));
     const ov = P.cam0, last = G.stops[G.stops.length - 1];
-    const camAtD = (d, zoom, b) => { const p = at(G, d).p; return { center: [p[1], p[0]], zoom, pitch: 55, bearing: b }; };
-    let cam, d = 0, head = null;
-    if (sg.k === 'ov') cam = ov;
-    else if (sg.k === 'fly') {
-      const e = ease(u), p = at(G, G.stops[0][2]).p;
-      cam = { center: [lerp(ov.center[0], p[1], e), lerp(ov.center[1], p[0], e)], zoom: lerp(ov.zoom, 16, e), pitch: 55 * e, bearing: P.bear0 * e };
-    } else if (sg.k === 'stop') { d = G.stops[sg.i][2]; cam = camAtD(d, 16, bear); head = at(G, d).p; }
-    else if (sg.k === 'trav') {
-      d = sg.d0 + sg.L * ease(u);
-      const zz = 16 + (sg.zoom - 16) * Math.min(1, u * 3) + (u > 0.7 ? (16 - sg.zoom) * (u - 0.7) / 0.3 : 0);
-      cam = camAtD(d, zz, bear); head = at(G, d).p;
-    } else if (sg.k === 'tail') { d = last[2]; cam = camAtD(d, 16, bear); }
-    else if (sg.k === 'back') {
-      d = last[2]; const e = ease(u), p = at(G, d).p, b0 = P.bears[Math.round(sg.t0 * FPS)] || 0;
-      cam = { center: [lerp(p[1], ov.center[0], e), lerp(p[0], ov.center[1], e)], zoom: lerp(16, ov.zoom, e), pitch: 55 * (1 - e), bearing: b0 + angDiff(b0, 0) * e };
-    } else { d = last[2]; cam = ov; }
+    let cam = ov, d = 0, head = null, ride = false;
+    if (sg.k === 'fly') { d = G.stops[0][2]; cam = flight(ov, camPoint(G, d), smooth(u)); }
+    else if (sg.k === 'stop') { d = G.stops[sg.i][2]; ride = true; }
+    else if (sg.k === 'trav') { d = sg.d0 + sg.L * cruise(u, sg.t1 - sg.t0); ride = true; }
+    else if (sg.k === 'tail') { d = last[2]; ride = true; }
+    else if (sg.k === 'back') { d = last[2]; cam = flight(ov, camPoint(G, d), 1 - smooth(u)); }
+    else if (sg.k === 'end') d = last[2];
+    if (ride) { const p = camPoint(G, d); cam = { center: [p[1], p[0]], zoom: CAM.zoom, pitch: CAM.pitch, bearing: 0 }; if (sg.k !== 'tail') head = at(G, d).p; }
     let sign = null;
     for (const s of P.signs) if (s.t0 <= t && t < s.out + 0.3) sign = s;
     return { cam, d, head, km: d / 1000, sign };
