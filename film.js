@@ -6,6 +6,7 @@
   const W = 1080, H = 1920, FPS = 30;
   const SPEEDS = { slow: 260, normal: 480, fast: 850 };           // metres per second of travel
   const CAM = { zoom: 14.3, pitch: 52 };                          // the camera keeps this view all along the route, north up
+  const SIGN = 2;                                                 // seconds a stop sign stays on screen
   const RAMP = 0.12;                                              // seconds of soft start / stop, constant speed in between
   const STYLES = {
     sat: {
@@ -653,13 +654,15 @@
       const a = stopDurs[i] || 0, z = zoneDurs[i] || 0;
       audio.push({ t, k: 's' + i });
       if (z) audio.push({ t: t + a + 0.3, k: 'z' + i });
-      const hold = Math.max(1.3, a + (z ? 0.3 + z : 0)) + 0.25;
+      // the sign always stays SIGN seconds and the announcement may go on while the vehicle drives;
+      // it stays longer only when the announcement would run into the next stop's sign
+      const say = a + (z ? 0.3 + z : 0), d0 = G.stops[i][2], L = i < n - 1 ? Math.max(0, G.stops[i + 1][2] - d0) : 0;
+      const dur = i < n - 1 ? Math.max(0.5, L / speed + RAMP) : 0;
+      const hold = Math.max(SIGN, say + 0.2 - dur);
       signs.push({ i, t0: t, out: t + hold });
       segs.push({ k: 'stop', i, t0: t, t1: t + hold });
       t += hold;
       if (i === n - 1) break;
-      const d0 = G.stops[i][2], d1 = Math.max(d0, G.stops[i + 1][2]), L = d1 - d0;
-      const dur = Math.max(0.5, L / speed + RAMP);
       segs.push({ k: 'trav', i, t0: t, t1: t + dur, d0, L });
       t += dur;
     }
