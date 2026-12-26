@@ -501,7 +501,9 @@ function kLoad(){if(KSEQ)return;try{KSEQ=JSON.parse(localStorage.getItem('kreato
 function kSave(){try{localStorage.setItem('kreator',JSON.stringify(KSEQ));localStorage.setItem('kreatorTryb',KMODE)}catch(e){}}
 // line-announcement mode: fixed layout Linia → number → Kierunek → stop, optional "Trasa zmieniona" at the end
 // stop mode: opening phrase → stop name → optional extra message (zones, end of route…)
-const KPHR=['Następny przystanek','Następny przystanek (stara wersja)','Przystanek'];
+// 'Brak' = no opening phrase: the stop's name plays right away
+const KNONE='Brak',KPHR=['Następny przystanek','Następny przystanek (stara wersja)','Przystanek',KNONE];
+const kSkip=b=>b.t==='f'&&b.v===KNONE;
 const KLIN=['Linia','Linia nr'],KKIER=['Kierunek','Kierunek (stara wersja)'];
 const KNZ_OLD='Na żądanie (stara wersja)';
 const KNOTX=new Set([...KLIN,...KKIER,'Przystanek na żądanie',KNZ_OLD,...KPHR]);
@@ -527,7 +529,7 @@ function kRec(b){
   if(b.t==='n'){const v=b.v.trim();if(DATA.nums&&DATA.nums[v])return{e:DATA.nums[v],t:'a'};const a=(DATA.archive||{})['Linia '+v];return a?{e:a,t:'p'}:null}
   const r=DATA.stops[b.v]||archStops()[b.v];return r?{e:r,t:b.r==1?'z':'p'}:null}
 // recordings to join, in order: an old-style on-request stop is the plain stop + the old suffix clip
-function kParts(){const o=[];for(const b of KSEQ){o.push(kRec(b));if(b.t==='s'&&b.r==2)o.push(kRec({t:'f',v:KNZ_OLD}))}return o}
+function kParts(){const o=[];for(const b of KSEQ){if(kSkip(b))continue;o.push(kRec(b));if(b.t==='s'&&b.r==2)o.push(kRec({t:'f',v:KNZ_OLD}))}return o}
 const KPRESETS={
   'Przystanek':()=>[{t:'f',v:'Następny przystanek'},{t:'s',v:'',r:0}],
   'Zapowiedź liniowa':()=>[{t:'f',v:'Linia'},{t:'n',v:''},{t:'f',v:'Kierunek'},{t:'s',v:'',r:0}],
@@ -570,7 +572,7 @@ async function creatorView(){
   const km=$('#kmsg');if(km)km.onchange=()=>{KSEQ.length=2;if(km.value)KSEQ.push({t:'f',v:km.value});kSave()};
   const tz=$('#ktz');if(tz)tz.onchange=()=>{KSEQ.length=4;if(tz.checked)KSEQ.push({t:'f',v:'Trasa zmieniona'});kSave()};
   document.querySelectorAll('[data-kt]').forEach(e=>e.onchange=()=>{const b=KSEQ[+e.dataset.kt];b.t=e.value;b.v='';b.r=0;re()});
-  document.querySelectorAll('[data-kv]').forEach(e=>{e.onchange=e.oninput=()=>{const b=KSEQ[+e.dataset.kv];b.v=e.value;kSave();e.closest('.kb').classList.toggle('bad',!!b.v&&!kRec(b))}});
+  document.querySelectorAll('[data-kv]').forEach(e=>{e.onchange=e.oninput=()=>{const b=KSEQ[+e.dataset.kv];b.v=e.value;kSave();e.closest('.kb').classList.toggle('bad',!!b.v&&!kSkip(b)&&!kRec(b))}});
   document.querySelectorAll('[data-kr]').forEach(e=>e.onchange=()=>{KSEQ[+e.dataset.kr].r=+e.value;kSave()});
   document.querySelectorAll('[data-kx]').forEach(e=>e.onclick=()=>{KSEQ.splice(+e.dataset.kx,1);re()});
   document.querySelectorAll('[data-ku]').forEach(e=>e.onclick=()=>{const i=+e.dataset.ku;if(i>0){[KSEQ[i-1],KSEQ[i]]=[KSEQ[i],KSEQ[i-1]];re()}});
@@ -579,7 +581,7 @@ async function creatorView(){
 }
 let KAC=null,KSRC=null;
 async function kBuild(){
-  const st=$('#kst'),parts=kParts(),bad=KSEQ.filter(b=>!kRec(b));if(parts.some(r=>!r))bad.push({v:KNZ_OLD});
+  const st=$('#kst'),parts=kParts(),bad=KSEQ.filter(b=>!kSkip(b)&&!kRec(b));if(parts.some(r=>!r))bad.push({v:KNZ_OLD});
   if(!KSEQ.length){st.textContent='Dodaj co najmniej jeden element.';return null}
   if(bad.length){st.textContent='Nie mam nagrania: '+bad.map(b=>b.v||'(puste pole)').join(', ');return null}
   st.textContent='Składanie…';
@@ -604,17 +606,17 @@ async function kRender(save){
     if(!save){if(KSRC)try{KSRC.stop()}catch(e){};await KAC.resume();KSRC=KAC.createBufferSource();KSRC.buffer=buf;KSRC.connect(KAC.destination);KSRC.start();st.textContent='';return}
     const SR=buf.sampleRate,f=buf.getChannelData(0);
     const pcm=new Int16Array(f.length);for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));pcm[i]=v<0?v*32768:v*32767}
-    let name=KSEQ.map(b=>b.v).join(' ').trim()||'zapowiedz';
-    // file names: "Następny przystanek X" -> X, "Przystanek X" -> X_
+    let name=KSEQ.map((b,i)=>kSkip(b)?'':b.v+(i&&kSkip(KSEQ[i-1])?'_':'')).join(' ').trim()||'zapowiedz';
+    // file names: "Następny przystanek X" -> X, "Przystanek X" and the bare name (Brak) -> X_
     if(KSEQ.length===2&&KSEQ[0].t==='f'&&KSEQ[1].t==='s'){
       const ph=KSEQ[0].v,sn=KSEQ[1].v;
       if(ph.startsWith('Następny przystanek'))name=sn;
-      else if(ph==='Przystanek')name=sn+'_';
+      else if(ph==='Przystanek'||ph===KNONE)name=sn+'_';
     }
     // "Przystanek X" + "Koniec trasy. Proszę opuścić pojazd. Dziękujemy za wybór…" -> X_#terminus_
     // "Następny przystanek X" + the same phrase -> X_#terminus
     if(KSEQ.length===3&&KSEQ[0].t==='f'&&KSEQ[1].t==='s'&&KSEQ[2].t==='f'&&KSEQ[2].v.startsWith('Koniec trasy. Proszę opuścić pojazd')){
-      if(KSEQ[0].v==='Przystanek')name=KSEQ[1].v+'_#terminus_';
+      if(KSEQ[0].v==='Przystanek'||KSEQ[0].v===KNONE)name=KSEQ[1].v+'_#terminus_';
       else if(KSEQ[0].v.startsWith('Następny przystanek'))name=KSEQ[1].v+'_#terminus';
     }
     name=safe(name.replace(/ł/g,'l').replace(/Ł/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'')).slice(0,120);   // no Polish letters in file names
