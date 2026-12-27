@@ -639,12 +639,20 @@
 
   // ---------- the film as a fixed timeline: every frame and every announcement has an exact time ----------
   const PAD = { top: 380, bottom: 150, left: 60, right: 60 };
-  function makePlan(G, introDur, chgDur, stopDurs, zoneDurs, speed) {
+  // where the speech in a recording starts and ends (seconds), without the silence around it
+  function speechSpan(buf) {
+    const d = buf.getChannelData(0); let a = 0, b = d.length - 1;
+    while (a < b && Math.abs(d[a]) < 0.02) a++;
+    while (b > a && Math.abs(d[b]) < 0.02) b--;
+    return [a / buf.sampleRate, b / buf.sampleRate];
+  }
+  const CHG_GAP = 0.45;                                           // pause between the destination and "Trasa zmieniona"
+  function makePlan(G, introDur, chgDur, stopDurs, zoneDurs, speed, chgAt) {
     const segs = [], audio = [], signs = [];
     let t = 0.6;
     audio.push({ t, k: 'intro' });
     let ovEnd = t + introDur;
-    if (chgDur) { audio.push({ t: ovEnd + 0.25, k: 'chg' }); ovEnd += 0.25 + chgDur; }
+    if (chgDur) { const at = chgAt === undefined ? ovEnd + 0.25 : Math.max(0, t + chgAt); audio.push({ t: at, k: 'chg' }); ovEnd = Math.max(ovEnd, at + chgDur); }
     ovEnd = Math.max(ovEnd, 0.6 + 2.5);
     segs.push({ k: 'ov', t0: 0, t1: ovEnd });
     segs.push({ k: 'fly', t0: ovEnd, t1: ovEnd + 2.8 });
@@ -736,7 +744,8 @@
     const stopBufs = await decodeAll(ac, items.map(x => x.rec));
     const zoneBufs = await decodeAll(ac, items.map(x => x.zone || null));
     const P = makePlan(ui.G, introBuf ? introBuf.duration : 0, chgBuf ? chgBuf.duration : 0,
-      stopBufs.map(b => b ? b.duration : 0), zoneBufs.map(b => b ? b.duration : 0), SPEEDS[ui.speed]);
+      stopBufs.map(b => b ? b.duration : 0), zoneBufs.map(b => b ? b.duration : 0), SPEEDS[ui.speed],
+      introBuf && chgBuf ? speechSpan(introBuf)[1] + CHG_GAP - speechSpan(chgBuf)[0] : undefined);
     P.items = items;
     const cam = ui.map.cameraForBounds(ui.bounds, { padding: PAD });
     P.cam0 = { center: [cam.center.lng, cam.center.lat], zoom: cam.zoom, pitch: 0, bearing: 0 };

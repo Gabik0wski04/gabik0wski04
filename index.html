@@ -587,16 +587,22 @@ async function kBuild(){
   st.textContent='Składanie…';
   KAC=KAC||new (window.AudioContext||window.webkitAudioContext)();
   const bufs=[];for(const r of parts)bufs.push(await KAC.decodeAudioData(await (await getBlob(r,'mp3')).arrayBuffer()));
-  const SR=KAC.sampleRate,gap=Math.round(0.06*SR),len=bufs.reduce((a,b)=>a+b.length,0)+gap*(bufs.length-1);
+  const SR=KAC.sampleRate,gap=Math.round(0.06*SR);
+  const snd=bufs.map(b=>{const c=b.getChannelData(0),c2=b.numberOfChannels>1?b.getChannelData(1):null,x=new Float32Array(c.length);
+    for(let j=0;j<c.length;j++)x[j]=c2?(c[j]+c2[j])/2:c[j];return x});
+  // "Trasa zmieniona" follows after a short, always equal pause: cut the silence around the join
+  parts.forEach((r,i)=>{if(!i||!r.f||!r.f.includes('trasa-zmieniona'))return;
+    const p=snd[i-1],q=snd[i];let e=p.length-1,s=0;while(e>0&&Math.abs(p[e])<0.02)e--;while(s<q.length-1&&Math.abs(q[s])<0.02)s++;
+    const cut=new Float32Array(e+Math.round(0.35*SR));cut.set(p.subarray(0,Math.min(p.length,e+Math.round(0.08*SR),cut.length)));
+    snd[i-1]=cut;snd[i]=q.slice(Math.max(0,s-Math.round(0.04*SR)))});
+  const len=snd.reduce((a,b)=>a+b.length,0)+gap*(snd.length-1);
   const out=KAC.createBuffer(1,len,SR),d=out.getChannelData(0);let o=0;
-  bufs.forEach((b,i)=>{
-    const c=b.getChannelData(0),c2=b.numberOfChannels>1?b.getChannelData(1):null,x=new Float32Array(c.length);
-    for(let j=0;j<c.length;j++)x[j]=c2?(c[j]+c2[j])/2:c[j];
+  snd.forEach(x=>{
     // even loudness: recordings come from different sources, so bring every part's speech to the same level
     let sum=0,n=0,pk=0;for(let j=0;j<x.length;j++){const a=Math.abs(x[j]);if(a>pk)pk=a;if(a>0.01){sum+=x[j]*x[j];n++}}
     const rms=n?Math.sqrt(sum/n):0,g=rms?Math.min(0.13/rms,0.97/(pk||1)):1;
     for(let j=0;j<x.length;j++)d[o+j]=x[j]*g;
-    o+=b.length+gap});
+    o+=x.length+gap});
   return out;
 }
 async function kRender(save){
