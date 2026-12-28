@@ -136,7 +136,7 @@ function draw(){
   const S=STATE,on=!!(S&&S.stops&&S.stops.length);
   $('#idle').style.display=on?'none':'';$('#ball').style.display=on?'':'none';
   if(!on){$('#stops').innerHTML='';$('#d1').textContent=$('#d2').textContent=$('#line').textContent='';PAGE=TRIP='';return}
-  $('#line').setAttribute('fill',S.neg?'#ffe000':'#fff');   // "negatyw" on the console: yellow line number
+  $('#line').setAttribute('fill',S.neg?'#ffb700':'#fff');   // "negatyw" on the console: yellow line number
   const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur)),trip=JSON.stringify([S.line,S.dest,S.stops]),same=trip===TRIP;
   if(!same){W0=0;TRIP=trip;PAGE='';
     const w=S.dest.toUpperCase().split(' '),c=w.length>2&&TOWN.test(S.dest.toUpperCase())?2:1,L=[w.slice(0,c).join(' '),w.slice(c).join(' ')];
