@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIP – nagranie linii</title>
+<style>
+@font-face{font-family:SipCaps;src:url(lib/sipfont/bebas-neue-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
+@font-face{font-family:SipCaps;src:url(lib/sipfont/bebas-neue-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:SipNum;size-adjust:81.5%;src:url(lib/sipfont/antonio-latin-ext-500-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
+@font-face{font-family:SipNum;size-adjust:81.5%;src:url(lib/sipfont/antonio-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+html{color-scheme:dark}body{margin:0;background:#15171b;color:#dfe3ea;font:15px/1.45 "Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:2px 0 10px}
+canvas,video{display:block;width:100%;height:auto;background:#000;border-radius:6px}
+.r{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#a9b1bf;min-width:0}
+label.ck{flex-direction:row;align-items:center;gap:8px;min-height:42px;font-size:15px;color:#dfe3ea}
+select,input:not([type=checkbox]):not([type=range]){font:inherit;color:#fff;background:#23272f;border:1px solid #414957;border-radius:8px;padding:9px 10px;max-width:100%;box-sizing:border-box}
+input[type=checkbox]{width:20px;height:20px}
+#pos{width:100%;margin:12px 0 0}
+button{font:inherit;font-weight:600;color:#dfe3ea;background:#2a303a;border:1px solid #475063;border-radius:8px;padding:10px 16px;cursor:pointer}
+button.p{background:#ffb700;border-color:#ffb700;color:#1a1400}button:disabled{opacity:.45;cursor:default}
+#st{min-height:22px;color:#c9d1de}a{color:#8fb4ff}
+#out{margin-top:14px}
+</style>
+</head>
+<body><main>
+<h1>SIP boczny – nagranie linii</h1>
+<canvas id="cv" width="2128" height="630"></canvas>
+<input type="range" id="pos" min="0" max="0" step="1" value="0" aria-label="Pozycja kulki">
+<div class="r">
+  <label>Linia<select id="line"></select></label>
+  <label>Kierunek<select id="dir"></select></label>
+  <label id="varl">Wariant<select id="var"></select></label>
+  <label>Postój kulki (s)<input type="number" id="hold" min="0.3" max="20" step="0.1" value="1.5" style="width:110px"></label>
+  <label>Data i godzina na SIP<input type="datetime-local" id="when"></label>
+  <label class="ck"><input type="checkbox" id="neg">Negatyw</label>
+</div>
+<div class="r"><button id="play">▶ Podgląd</button><button id="rec" class="p">⏺ Nagraj wideo MP4</button><button id="stop" disabled>■ Zatrzymaj</button></div>
+<div id="st" role="status">Wczytywanie…</div>
+<div id="out"></div>
+<p style="font-size:13px;color:#8f98a8">Czcionkę i kulkę wczytasz w <a href="sterownik.html">sterowniku</a>. Mapa: © OpenStreetMap.</p>
+</main>
+<script src="lib/mp4-muxer.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const MON=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
+const st=t=>$('#st').textContent=t;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// ---------- the user's own font, ball and logo (same store as the SIP on the console) ----------
+const BUS='<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23.8" fill="#3b66e6"/><path d="M13 13q0-3 3-3h16q3 0 3 3v19q0 2-2 2v3h-4v-3H19v3h-4v-3q-2 0-2-2z" fill="#fff"/><path d="M16 14h16v10H16z" fill="#3b66e6"/><circle cx="17.500" cy="29" r="2" fill="#3b66e6"/><circle cx="30.500" cy="29" r="2" fill="#3b66e6"/></svg>';
+function kv(k){return new Promise(res=>{let r;try{r=indexedDB.open('film',1)}catch(e){return res(null)}
+  r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>res(null);
+  r.onsuccess=()=>{const q=r.result.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>{r.result.close();res(q.result)};q.onerror=()=>res(null)}})}
+let OWNF=null,BALL=null,LOGO=null;
+const img=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
+async function assets(){
+  const [f,b,l]=await Promise.all([kv('sipfont'),kv('sipball'),kv('siplogo')]);
+  if(OWNF){document.fonts.delete(OWNF);OWNF=null}
+  if(f&&f.buf)try{const x=new FontFace('SipOwn',f.buf);await x.load();document.fonts.add(x);OWNF=x}catch(e){}
+  BALL=await img(b||'data:image/svg+xml,'+encodeURIComponent(BUS.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" ')));
+  LOGO=l?await img(l):null;
+  await Promise.all(['30px SipCaps','30px SipNum'].flatMap(q=>['A1','Ąąś'].map(t=>document.fonts.load(q,t).catch(()=>{}))));
+}
+const CAPS='SipOwn,SipCaps,"Arial Narrow",sans-serif',NUM='SipOwn,SipNum,"Arial Narrow",sans-serif';
+
+// ---------- map: OpenStreetMap tiles, level 15, stretched like on the display ----------
+const TILES=new Map(),MW=763,MH=246,SX=1.2591,SY=.7009;
+const merc=(la,lo)=>[(lo+180)/360*32768*256,(1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*32768*256];
+function tilesAt(p){const [x,y]=merc(...p),l=x-396/SX,t=y-126/SY,o=[];
+  for(let i=Math.floor(l/256);i*256<l+MW/SX;i++)for(let j=Math.floor(t/256);j*256<t+MH/SY;j++)o.push([i,j,i*256-l,j*256-t]);return o}
+function tile(i,j){const k=i+'/'+j;if(!TILES.has(k)){const im=new Image();im.crossOrigin='anonymous';
+  im.ready=new Promise(r=>{im.onload=()=>{im.ok=1;r()};im.onerror=()=>r()});im.src=`https://tile.openstreetmap.org/15/${k}.png`;TILES.set(k,im)}return TILES.get(k)}
+
+// ---------- drawing (the same picture as sip.html, on a canvas) ----------
+const W=2128,H=630,N=14,X0=372,DX=110.45,Y=522;
+const cv=$('#cv'),C=cv.getContext('2d');
+const wid=t=>{C.font='30px '+CAPS;return C.measureText(t).width};
+const MAX1=232,MAX2=277;
+const TOWN=/^(BIAŁY KOŚCIÓŁ|WIELKA WIEŚ|NOWA WIEŚ|WIELKIE DROGI|ŚWIĄTNIKI GÓRNE|WĘGRZCE WIELKIE|LEDNICA GÓRNA|NOWY BIEŻANÓW|BOREK SZLACHECKI|DĄBROWA SZLACHECKA|GARLICA (DUCHOWNA|MUROWANA)|IWANOWICE DWORSKIE|KRASIENIEC (STARY|ZAKUPNY)|PRZEGINIA (DUCHOWNA|NARODOWA)|PRZYLASEK RUSIECKI|WIĘCŁAWICE STARE|WOLA (BATORSKA|LUBORZYCKA|RADZISZOWSKA|ZACHARIASZOWSKA|DUCHACKA)|WYSIOŁEK LUBORZYCKI) /;
+function split(n,req){
+  const w=n.toUpperCase().split(' ');if(req)w[w.length-1]+=' (N/Ż)';
+  if(w.length<2)return [w[0]];
+  const at=i=>[w.slice(0,i).join(' '),w.slice(i).join(' ')],over=p=>Math.max(wid(p[0])/MAX1,wid(p[1])/MAX2);
+  let b=at(w.length>2&&TOWN.test(n.toUpperCase())?2:1);if(over(b)>1)for(let i=2;i<w.length;i++)if(over(at(i))<over(b))b=at(i);
+  return b;
+}
+const pageOf=(i,n)=>i<n-N?Math.floor(i/7)*7:Math.max(0,n-N);
+const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k)).join()})`;
+const WHITE=[255,255,255],NZ=[255,183,0],PAST=[168,168,169];
+function poly(c,p){C.fillStyle=c;C.beginPath();p.forEach(([x,y],i)=>i?C.lineTo(x,y):C.moveTo(x,y));C.closePath();C.fill()}
+function text(t,x,y,size,font,fill,right,sx=1){C.save();C.translate(x,y);C.scale(sx,1);C.font=size+'px '+font;C.fillStyle=fill;C.textAlign=right?'right':'left';C.textBaseline='alphabetic';C.fillText(t,0,0);C.restore()}
+// from, to = ball positions (3 = at stop 3, 3.5 = half-way to stop 4), k = share of the roll done
+function paint(R,from,to,k){
+  const n=R.stops.length;let W0=pageOf(Math.floor(to),n);if(W0!==pageOf(Math.floor(from),n)){from=to;k=1}
+  const pos=from+(to-from)*k,slot=i=>X0+(Math.min(N,n)-1-(i-W0))*DX;
+  const g=C.createLinearGradient(0,0,0,H);[[0,'#7b8cad'],[20,'#7586a9'],[60,'#6e80a4'],[100,'#677aa0'],[150,'#5f739b'],[200,'#5a6f98'],[250,'#556b95'],[300,'#536893'],[400,'#506691'],[450,'#4f6591']].forEach(([y,c])=>g.addColorStop(y/H,c));
+  C.fillStyle=g;C.fillRect(0,0,W,H);
+  // map
+  C.save();C.shadowColor='rgba(20,35,70,.45)';C.shadowBlur=6;C.shadowOffsetY=3;C.fillStyle='#f2efe9';C.fillRect(1349,28,MW,MH);C.restore();
+  const a=R.xy[Math.round(from*2)],b=R.xy[Math.round(to*2)];
+  if(a&&b){const p=[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+    C.save();C.beginPath();C.rect(1349,28,MW,MH);C.clip();C.translate(1349,28);C.scale(SX,SY);
+    for(const [i,j,x,y] of tilesAt(p)){const t=tile(i,j);if(t.ok)C.drawImage(t,x,y,256.4,256.4)}C.restore();
+    C.fillStyle='#f00';C.beginPath();C.arc(1745,154,11.5,0,7);C.fill()}
+  C.fillStyle='rgba(255,255,255,.6)';C.fillRect(1349+MW-98,28+MH-15,98,15);C.fillStyle='#333';C.font='11px Arial,sans-serif';C.textAlign='right';C.fillText('© OpenStreetMap',1349+MW-5,28+MH-4);
+  if(LOGO){const s=Math.min(142/LOGO.width,88/LOGO.height);C.drawImage(LOGO,803-LOGO.width*s/2,98-LOGO.height*s/2,LOGO.width*s,LOGO.height*s)}
+  // arrow
+  poly('#1a293f',[[34,517],[141,541],[2081,541],[2081,563],[143,563],[143,577],[34,537]]);C.fillStyle='#182431';C.fillRect(143,560,1938,3);
+  poly('#2a4366',[[34,517],[141,493],[141,505],[2048,505],[2081,541],[141,541],[141,556]]);
+  const big=OWNF?NUM:CAPS,q=OWNF?1:.87,d=R.when;
+  text(`${d.getHours()}:${pad(d.getMinutes())}`,1270,114,80,big,'#202a92',1,q);
+  text(`${DAYS[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`,1270,156,40,NUM,'#202a92',1);
+  R.dest.forEach((t,i)=>{const z=wid(t)*50/30;text(t,44,416+58*i,z>310?50*310/z:50,CAPS,'#fff')});
+  text(R.line,OWNF?2100:2098,476,150,big,R.neg?'#ffb700':'#fff',1,q);
+  // stops
+  for(let i=W0;i<Math.min(n,W0+N);i++){
+    const x=slot(i),[nm,nz]=R.stops[i],c0=nz?NZ:WHITE,was=i<from?1:0,is=i<to?1:0,L=R.lab[i]||(R.lab[i]=split(nm,nz)),one=L.length<2,o=one?12:0;
+    C.fillStyle='#1f3a5e';C.beginPath();C.ellipse(x,Y,27.5,13.5,0,0,7);C.fill();
+    C.fillStyle='#fff';C.beginPath();C.ellipse(x,Y,25,11,0,0,7);C.fill();
+    C.save();C.translate(x+14+o,450+o);C.rotate(-Math.PI/4);
+    L.forEach((l,r)=>{const m=r||one?MAX2:MAX1,z=wid(l);text(l,0,r*35,z>m?30*m/z:30,CAPS,mix(c0,PAST,was+(is-was)*k))});C.restore();
+  }
+  // ball: one full turn on every move, so it comes to rest upright
+  if(BALL){C.save();C.translate(slot(pos),511);C.rotate(-2*Math.PI*(from===to?0:k));C.imageSmoothingQuality='high';C.drawImage(BALL,-24,-24,48,48);C.restore()}
+}
+
+// ---------- timeline: every ball position, then a short roll to the next one ----------
+const ROLL=.4,FPS=30,ease=u=>u<.5?2*u*u:1-(-2*u+2)**2/2;
+function plan(R,hold){const last=(R.stops.length-1)*2,step=hold+ROLL;return {T:last*step+hold,at(t){
+  const i=Math.min(last,Math.floor(t/step)),r=t-i*step-hold;return r<=0||i>=last?[i/2,i/2,1]:[i/2,(i+1)/2,ease(Math.min(1,r/ROLL))]}}}
+let DATA=null,XY={},R=null,run=null;
+const line=()=>DATA.lines[+$('#line').value],dir=()=>line().dirs[+$('#dir').value],vari=()=>dir().variants[+$('#var').value];
+const opt=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o};
+function build(){
+  const v=vari(),stops=v.stops.map((s,i)=>[s,v.req&&v.req[i]]).filter((s,i,a)=>!i||s[0]!==a[i-1][0]);
+  const name=stops[stops.length-1][0],w=name.toUpperCase().split(' '),c=w.length>2&&TOWN.test(name.toUpperCase())?2:1;
+  const P=stops.map(s=>XY[s[0]]||null),xy=[];
+  P.forEach((p,i)=>{xy.push(p);const q=P[i+1];if(i<P.length-1)xy.push(p&&q?[(p[0]+q[0])/2,(p[1]+q[1])/2]:p||q)});
+  const d=new Date($('#when').value);
+  R={line:line().name,stops,xy,lab:[],neg:$('#neg').checked,when:isNaN(d)?new Date():d,dest:w.length>1?[w.slice(0,c).join(' '),w.slice(c).join(' ')]:['',w[0]]};
+  $('#pos').max=(stops.length-1)*2;
+}
+const hold=()=>Math.max(.3,Math.min(20,+String($('#hold').value).replace(',','.')||1.5));
+async function show(p){
+  $('#pos').value=p*2;paint(R,p,p,1);const me=R,q=R.xy[Math.round(p*2)];
+  if(q){await Promise.all(tilesAt(q).map(([i,j])=>tile(i,j).ready));if(R===me&&!run&&+$('#pos').value===p*2)paint(R,p,p,1)}
+}
+function info(){const t=Math.round(plan(R,hold()).T);st(`${R.stops.length} przystanków, wideo ${Math.floor(t/60)} min ${pad(t%60)} s.`)}
+function fresh(){build();show(0);info()}
+function fillVar(){const s=$('#var');s.replaceChildren(...dir().variants.map((v,i)=>opt(i,`${v.stops[0]} → ${v.stops[v.stops.length-1]} (${v.stops.length} przyst.)`)));$('#varl').style.display=dir().variants.length>1?'':'none';fresh()}
+function fillDir(){$('#dir').replaceChildren(...line().dirs.map((d,i)=>opt(i,d.head)));fillVar()}
+$('#line').onchange=fillDir;$('#dir').onchange=fillVar;$('#var').onchange=fresh;
+$('#hold').oninput=info;$('#neg').onchange=$('#when').onchange=()=>{build();show(+$('#pos').value/2)};
+$('#pos').oninput=()=>{if(!run)show(+$('#pos').value/2)};
+function busy(on){document.querySelectorAll('select,input,#play,#rec').forEach(e=>e.disabled=on);$('#stop').disabled=!on}
+// map pieces for the whole route, a few at a time
+async function preload(){
+  const need=new Map();for(const p of R.xy)if(p)for(const [i,j] of tilesAt(p))need.set(i+'/'+j,[i,j]);
+  const L=[...need.values()];let k=0,done=0;
+  await Promise.all([1,2,3,4].map(async()=>{while(k<L.length&&!run.stop){const [i,j]=L[k++];await tile(i,j).ready;done++;st(`Wczytywanie mapy… ${Math.round(done/L.length*100)}%`)}}));
+  return L.filter(([i,j])=>!tile(i,j).ok).length;
+}
+$('#stop').onclick=()=>{if(run)run.stop=true};
+$('#play').onclick=async()=>{
+  run={};busy(true);const P=plan(R,hold());
+  try{await preload();const t0=performance.now();st('Podgląd…');
+    for(;;){const t=(performance.now()-t0)/1000;if(run.stop||t>=P.T)break;const s=P.at(t);paint(R,...s);$('#pos').value=s[0]*2;await new Promise(requestAnimationFrame)}
+  }finally{const p=+$('#pos').value/2;run=null;busy(false);show(p);info()}
+};
+$('#rec').onclick=async()=>{
+  if(!window.VideoEncoder){st('Ta przeglądarka nie potrafi nagrać MP4. Użyj aktualnego Chrome albo Edge.');return}
+  run={};busy(true);const P=plan(R,hold());let lock=null,msg='';
+  try{
+    try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+    const miss=await preload();if(run.stop)throw 0;
+    let cfg=null;                                // full size; a smaller one only when the device cannot encode it
+    pick:for(const [w,h] of [[2128,630],[1920,568],[1280,378]])for(const c of ['avc1.640028','avc1.4d0028','avc1.420028'])for(const hw of ['prefer-hardware','no-preference']){
+      const q={codec:c,width:w,height:h,bitrate:14e6,framerate:FPS,hardwareAcceleration:hw,avc:{format:'avc'}};
+      try{if((await VideoEncoder.isConfigSupported(q)).supported){cfg=q;break pick}}catch(e){}}
+    if(!cfg)throw new Error('przeglądarka nie ma kodera H.264');
+    const mx=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',video:{codec:'avc',width:cfg.width,height:cfg.height,frameRate:FPS}});
+    let err=null;const enc=new VideoEncoder({output:(c,m)=>mx.addVideoChunk(c,m),error:e=>err=e});enc.configure(cfg);
+    let src=cv,sc=null;if(cfg.width!==W){src=document.createElement('canvas');src.width=cfg.width;src.height=cfg.height;sc=src.getContext('2d');sc.imageSmoothingQuality='high'}
+    const F=Math.ceil(P.T*FPS);let last='',kf=0,still=false;
+    for(let f=0;f<F;f++){
+      if(run.stop)throw 0;if(err)throw err;
+      const s=P.at((f+.01)/FPS),id=s.join(),rest=s[0]===s[1];
+      // a full frame as soon as the ball stops, so no trace of its way stays in the picture
+      const key=!f||(rest&&!still)||f-kf>=90;if(key)kf=f;still=rest;
+      if(id!==last){paint(R,...s);if(sc)sc.drawImage(cv,0,0,src.width,src.height);last=id;$('#pos').value=s[0]*2}
+      const v=new VideoFrame(src,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(v,{keyFrame:key});v.close();
+      while(enc.encodeQueueSize>4)await sleep(2);
+      if(f%15===0){st(`Nagrywanie… ${Math.round(f/F*100)}%. Nie przełączaj karty.`);await sleep(0)}
+    }
+    await enc.flush();enc.close();if(err)throw err;mx.finalize();
+    const url=URL.createObjectURL(new Blob([mx.target.buffer],{type:'video/mp4'}));
+    const nm=`SIP ${R.line} ${R.stops[R.stops.length-1][0]}`.replace(/ł/g,'l').replace(/Ł/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ._+-]/g,'')+'.mp4';
+    const vd=document.createElement('video');vd.controls=true;vd.playsInline=true;vd.src=url;
+    const a=document.createElement('a');a.href=url;a.download=nm;a.textContent='⬇ Pobierz jeszcze raz: '+nm;
+    $('#out').querySelectorAll('video').forEach(x=>URL.revokeObjectURL(x.src));$('#out').replaceChildren(vd,a);a.click();
+    msg='Gotowe – wideo zapisane.'+(miss?' Części mapy nie udało się wczytać.':'');
+  }catch(e){msg=e===0?'Zatrzymano.':'Błąd: '+(e&&e.message||e)}
+  finally{if(lock)lock.release().catch(()=>{});run=null;busy(false);show(0);st(msg)}
+};
+(async()=>{
+  try{
+    const d=new Date();$('#when').value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const [D,X]=await Promise.all([fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('zp/stops_xy.json').then(r=>r.json()),assets()]);
+    DATA=D;XY=X;DATA.lines.sort((a,b)=>a.name.localeCompare(b.name,'pl',{numeric:true}));
+    $('#line').replaceChildren(...DATA.lines.map((l,i)=>opt(i,l.name)));
+    const w=decodeURIComponent(location.hash.slice(1)),i=DATA.lines.findIndex(l=>l.name===w);if(i>=0)$('#line').value=i;
+    fillDir();
+  }catch(e){console.error(e);st('Nie udało się wczytać danych: '+(e&&e.message||e))}
+})();
+if('BroadcastChannel' in window)new BroadcastChannel('sip').onmessage=e=>{if(e.data&&e.data.assets)assets().then(()=>{if(R&&!run){R.lab=[];show(+$('#pos').value/2)}})};
+</script>
+</body>
+</html>

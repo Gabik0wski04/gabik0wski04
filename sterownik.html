@@ -71,7 +71,7 @@ html{overflow:hidden}html,body{margin:0;width:100%;height:100%;background:#1b1d2
 </head>
 <body>
 <iframe id="sipf" title="SIP boczny"></iframe>
-<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button><button id="sipas" title="Czcionka (.ttf/.otf) oraz obrazki PNG kulki i logo. Zostają tylko w tej przeglądarce.">SIP: wczytaj czcionkę / kulkę</button><input type="file" id="sipfile" multiple hidden></div>
+<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button><button id="sipnag">SIP: nagraj linię ↗</button><button id="sipas" title="Czcionka (.ttf/.otf) oraz obrazki PNG kulki i logo. Zostają tylko w tej przeglądarce.">SIP: wczytaj czcionkę / kulkę</button><input type="file" id="sipfile" multiple hidden></div>
 <div id="wrap"><div id="dev">
   <div id="plate"></div>
   <div class="mnt" style="left:31px;top:154px"></div><div class="mnt" style="left:1215px;top:25px"></div><div class="mnt" style="left:1195px;top:739px"></div><div class="mnt" style="left:31px;top:800px"></div>
@@ -254,6 +254,7 @@ if(SIPBC)SIPBC.onmessage=e=>{if(e.data&&e.data.hello)sipPush(true)};
 setInterval(()=>sipPush(false),300);
 document.getElementById('siptg').onclick=()=>{SIPON=!SIPON;try{localStorage.setItem('sipOn',SIPON?'1':'0')}catch(e){}document.getElementById('siptg').textContent=SIPON?'SIP: ukryj':'SIP: pokaż';fit()};
 document.getElementById('siptg').textContent=SIPON?'SIP: ukryj':'SIP: pokaż';
+document.getElementById('sipnag').onclick=()=>window.open('sip-nagranie.html'+(S.trip?'#'+encodeURIComponent(S.trip.l):''),'sipnag');
 document.getElementById('sipwin').onclick=()=>window.open('sip.html?v='+Date.now(),'sip','width=1280,height=380');
 // own font and pictures for the SIP: stored in this browser only (nothing is sent anywhere)
 function kvPut(k,v){return new Promise((res,rej)=>{const r=indexedDB.open('film',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
