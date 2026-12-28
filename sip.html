@@ -6,47 +6,53 @@
 <title>SIP boczny</title>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
 <style>
-@font-face{font-family:Oswald;font-weight:400;src:url(lib/oswald/oswald-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
-@font-face{font-family:Oswald;font-weight:400;src:url(lib/oswald/oswald-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
-@font-face{font-family:Oswald;font-weight:500;src:url(lib/oswald/oswald-latin-ext-500-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
-@font-face{font-family:Oswald;font-weight:500;src:url(lib/oswald/oswald-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+/* stand-ins used until the user loads the display's own font (kept only in their browser) */
+@font-face{font-family:SipCaps;src:url(lib/sipfont/bebas-neue-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
+@font-face{font-family:SipCaps;src:url(lib/sipfont/bebas-neue-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:SipNum;size-adjust:81.5%;src:url(lib/sipfont/antonio-latin-ext-500-normal.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
+@font-face{font-family:SipNum;size-adjust:81.5%;src:url(lib/sipfont/antonio-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #fit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-/* the panel is drawn at 2128 x 630 and scaled to the window */
-#sip{position:relative;width:2128px;height:630px;flex:none;transform-origin:center;overflow:hidden;
-  background:linear-gradient(180deg,#7f8aac 0%,#6371a0 35%,#4d5d8a 70%,#47578a 100%);font-family:Oswald,"Bebas Neue","Arial Narrow",Arial,sans-serif;color:#fff}
-#time{position:absolute;right:860px;top:42px;font-size:84px;line-height:84px;color:#23307d;font-weight:500;letter-spacing:1px}
-#date{position:absolute;right:860px;top:122px;font-size:36px;line-height:40px;color:#23307d}
-#map{position:absolute;left:1349px;top:28px;width:763px;height:245px;background:#e8e4dc;box-shadow:0 3px 8px rgba(0,0,0,.35)}
-#map .maplibregl-ctrl-attrib{font-size:9px}
-#dot{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#f00;z-index:5;pointer-events:none}
-#dest{position:absolute;left:44px;top:368px;font-size:48px;line-height:58px;text-transform:uppercase;font-weight:400}
-#line{position:absolute;right:30px;top:340px;font-size:156px;line-height:170px;font-weight:500}
-#bar{position:absolute;left:0;top:0;width:2128px;height:630px;pointer-events:none}
-.st{position:absolute;bottom:0;transform-origin:0 100%;transform:rotate(-45deg);white-space:nowrap;font-size:30px;line-height:31px;text-transform:uppercase;transition:color .6s,opacity .6s}
-.st .l2{padding-left:24px}
-.st.nz{color:#f6a51b}.st.past{color:#aeb7d3;opacity:.45}
-.lab{position:absolute;width:0;height:0}
-.dt{position:absolute;width:52px;height:22px;margin:-11px 0 0 -26px;border-radius:50%;background:#fff;box-shadow:0 2px 2px rgba(0,0,0,.35)}
-#veh{position:absolute;width:46px;height:46px;margin:-30px 0 0 -23px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#5679ea,#2a4bc0 70%);box-shadow:0 0 0 3px #e9eefc,0 3px 6px rgba(0,0,0,.5);transition:left 1.2s ease-in-out;z-index:4}
-#veh:after{content:"";position:absolute;left:14px;top:12px;width:18px;height:18px;border-radius:50%;background:#f2f4fb;box-shadow:inset 0 0 0 5px #c9342f}
-#idle{position:absolute;left:44px;top:390px;font-size:40px;color:#dfe4f3;opacity:.8}
+/* the panel is drawn at 2127 x 630 and scaled to the window */
+#sip{position:relative;width:2127px;height:630px;flex:none;transform-origin:center;overflow:hidden;
+  background:linear-gradient(180deg,#7b8cad 0,#7586a9 20px,#6e80a4 60px,#677aa0 100px,#5f739b 150px,#5a6f98 200px,#556b95 250px,#536893 300px,#506691 400px,#4f6591 450px)}
+#map{position:absolute;left:1349px;top:28px;width:763px;height:246px;background:#f2efe9;box-shadow:0 3px 6px rgba(20,35,70,.45);overflow:hidden}
+/* the display stretches its map sideways: 606 x 351 shown as 763 x 246 */
+#mapin{position:absolute;left:0;top:0;width:606px;height:351px;transform-origin:0 0;transform:scale(1.2591,.7009)}
+#dot{position:absolute;left:396px;top:126px;width:23px;height:23px;margin:-11.5px 0 0 -11.5px;border-radius:50%;background:#f00}
+#att{position:absolute;right:0;bottom:0;padding:1px 5px;font:11px Arial,sans-serif;color:#333;background:rgba(255,255,255,.6)}
+#pic{position:absolute;left:0;top:0;width:2127px;height:630px}
+#pic text{white-space:pre}
+.caps{font-family:SipOwn,SipCaps,"Arial Narrow",sans-serif}
+.num{font-family:SipOwn,SipNum,"Arial Narrow",sans-serif}
+.st{fill:#fff;transition:fill .6s}.st.nz{fill:#ffb700}.st.past{fill:#a8a8a9}
+#stops{transition:opacity .25s}
+#logo{position:absolute;left:803px;top:98px;transform:translate(-50%,-50%);max-width:142px;max-height:88px;width:142px;height:88px;object-fit:contain}
+/* the ball: the outer element travels, the inner one turns, so it rolls along the arrow */
+#ball{position:absolute;left:0;top:511px;width:48px;height:48px;margin:-24px 0 0 -24px}
+#ball.go{transition:transform 1.2s ease-in-out}
+#roll{width:48px;height:48px}
+#ball.go #roll{transition:transform 1.2s ease-in-out}
+#roll img,#roll svg{display:block;width:48px;height:48px}
 </style>
 </head>
 <body>
 <div id="fit"><div id="sip">
-  <div id="time"></div><div id="date"></div>
-  <div id="map"><div id="dot"></div></div>
-  <div id="dest"></div><div id="line"></div>
-  <svg id="bar" viewBox="0 0 2128 630">
+  <div id="map"><div id="mapin"></div><div id="dot"></div><div id="att">© OpenStreetMap</div></div>
+  <img id="logo" alt="" hidden>
+  <svg id="pic" viewBox="0 0 2127 630">
+    <defs><filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="1"/></filter></defs>
     <!-- 3D arrow pointing to the terminus on the left -->
-    <polygon points="140,497 2050,497 2082,520 2082,540 140,540 140,578 34,532 34,515 140,492" fill="#2c4166"/>
-    <polygon points="140,509 2080,509 2080,545 140,545 140,578 34,520" fill="#26395c"/>
-    <polygon points="34,520 140,545 2080,545 2080,562 140,562 140,578" fill="#1a2944"/>
+    <path d="M34 517 141 541H2081V563H143V577L34 537Z" fill="#1a293f"/><path d="M143 561.5H2081" stroke="#182431" stroke-width="3"/>
+    <path d="M34 517 141 493V505H2048L2081 541H141V556Z" fill="#2a4366"/>
+    <text id="time" class="num" x="1270" y="114" font-size="80" text-anchor="end" fill="#202a92"/>
+    <text id="date" class="num" x="1270" y="156" font-size="40" text-anchor="end" fill="#202a92"/>
+    <text id="d1" class="caps" x="44" y="416" font-size="50" fill="#fff"/><text id="d2" class="caps" x="44" y="474" font-size="50" fill="#fff"/>
+    <text id="line" class="num" x="2100" y="476" font-size="150" text-anchor="end" fill="#fff"/>
+    <text id="idle" class="num" x="44" y="450" font-size="44" fill="#dfe4f3">Wybierz kurs na sterowniku</text>
+    <g id="stops"></g>
   </svg>
-  <div id="stops"></div>
-  <div id="veh" style="display:none"></div>
-  <div id="idle">Wybierz kurs na sterowniku</div>
+  <div id="ball" style="display:none"><div id="roll"></div></div>
 </div></div>
 <script src="lib/maplibre-gl.js"></script>
 <script>
@@ -56,57 +62,99 @@ const pad=n=>String(n).padStart(2,'0');
 const DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
 const MON=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function fit(){const s=Math.min(innerWidth/2128,innerHeight/630);$('#sip').style.transform=`scale(${s})`}
+function fit(){const s=Math.min(innerWidth/2127,innerHeight/630);$('#sip').style.transform=`scale(${s})`}
 addEventListener('resize',fit);fit();
 function clock(){const d=new Date();$('#time').textContent=`${d.getHours()}:${pad(d.getMinutes())}`;$('#date').textContent=`${DAYS[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`}
 setInterval(clock,1000);clock();
 
+// ---------- the user's own font, ball and logo: read from this browser only, never from the server ----------
+const BUS='<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23.8" fill="#3b66e6"/><path d="M13 13q0-3 3-3h16q3 0 3 3v19q0 2-2 2v3h-4v-3H19v3h-4v-3q-2 0-2-2z" fill="#fff"/><path d="M16 14h16v10H16z" fill="#3b66e6"/><circle cx="17.500" cy="29" r="2" fill="#3b66e6"/><circle cx="30.500" cy="29" r="2" fill="#3b66e6"/></svg>';
+function kv(k){return new Promise(res=>{let r;try{r=indexedDB.open('film',1)}catch(e){return res(null)}
+  r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>res(null);
+  r.onsuccess=()=>{const q=r.result.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>{r.result.close();res(q.result)};q.onerror=()=>res(null)}})}
+let OWNF=null;
+async function assets(){
+  const [f,b,l]=await Promise.all([kv('sipfont'),kv('sipball'),kv('siplogo')]);
+  if(OWNF){document.fonts.delete(OWNF);OWNF=null}
+  if(f&&f.buf)try{const x=new FontFace('SipOwn',f.buf);await x.load();document.fonts.add(x);OWNF=x}catch(e){}
+  if(b)$('#roll').innerHTML=`<img alt="" src="${b}">`;else $('#roll').innerHTML=BUS;
+  $('#logo').hidden=!l;if(l)$('#logo').src=l;
+  await Promise.all(['30px SipCaps','30px SipNum'].map(q=>document.fonts.load(q,'Ąą1').catch(()=>{})));
+  PAGE='';draw();
+}
+
 // ---------- map of the current stop ----------
 let XY={},MAP=null;
 fetch('zp/stops_xy.json').then(r=>r.json()).then(d=>{XY=d;if(STATE)draw()}).catch(()=>{});
-function mapTo(name){
+function mapTo(name,ms){
   const p=XY[name];if(!p)return;
-  if(!MAP){MAP=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[p[1],p[0]],zoom:15.2,interactive:false,attributionControl:{compact:true}});return}
-  MAP.easeTo({center:[p[1],p[0]],duration:1200});
+  if(!MAP){try{MAP=new maplibregl.Map({container:'mapin',interactive:false,attributionControl:false,center:[p[1],p[0]],zoom:14,
+    style:{version:8,sources:{o:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,minzoom:15,maxzoom:15}},layers:[{id:'o',type:'raster',source:'o'}]}})}catch(e){}return}
+  if(ms)MAP.easeTo({center:[p[1],p[0]],duration:ms});else MAP.jumpTo({center:[p[1],p[0]]});
 }
 
-// ---------- stop line: 14 places, the bus moves from right to left towards the terminus ----------
-const N=14,X0=372,DX=110.3,Y=522;
+// ---------- stop line: 14 places, the ball rolls from right to left towards the terminus ----------
+const N=14,X0=372,DX=110.45,Y=522;
 const slotX=j=>X0+j*DX;           // j = 0 is the leftmost place (towards the terminus)
-let STATE=null,W0=0;
+let STATE=null,W0=0,PAGE='',TRIP='',CUR=0,ROT=0;
+const MC=document.createElement('canvas').getContext('2d');
+const wid=t=>{MC.font='30px SipOwn,SipCaps,"Arial Narrow",sans-serif';return MC.measureText(t).width};
+const MAX1=232,MAX2=277;          // longest lines that still stay below the map
+// towns with a two-word name stay together in the first line
+const TOWN=/^(BIAŁY KOŚCIÓŁ|WIELKA WIEŚ|NOWA WIEŚ|WIELKIE DROGI|ŚWIĄTNIKI GÓRNE|WĘGRZCE WIELKIE|LEDNICA GÓRNA|NOWY BIEŻANÓW|BOREK SZLACHECKI|DĄBROWA SZLACHECKA|GARLICA (DUCHOWNA|MUROWANA)|IWANOWICE DWORSKIE|KRASIENIEC (STARY|ZAKUPNY)|PRZEGINIA (DUCHOWNA|NARODOWA)|PRZYLASEK RUSIECKI|WIĘCŁAWICE STARE|WOLA (BATORSKA|LUBORZYCKA|RADZISZOWSKA|ZACHARIASZOWSKA|DUCHACKA)|WYSIOŁEK LUBORZYCKI) /;
+// two lines: first word (or town) / the rest; a long name is divided where both lines fit best
 function split(n,req){
-  const w=n.toUpperCase().split(' '),tail=req?' (N/Ż)':'';
-  if(w.length<2||n.length<=11)return [w.join(' ')+tail];
-  return [w[0],w.slice(1).join(' ')+tail];
+  const w=n.toUpperCase().split(' ');if(req)w[w.length-1]+=' (N/Ż)';
+  if(w.length<2)return [w[0]];
+  const at=i=>[w.slice(0,i).join(' '),w.slice(i).join(' ')],over=p=>Math.max(wid(p[0])/MAX1,wid(p[1])/MAX2);
+  let b=at(w.length>2&&TOWN.test(n.toUpperCase())?2:1);if(over(b)>1)for(let i=2;i<w.length;i++)if(over(at(i))<over(b))b=at(i);
+  return b;
+}
+function label(x,lines){
+  const one=lines.length<2,o=one?12:0;
+  return `<g transform="translate(${x+14+o} ${450+o}) rotate(-45)">`+lines.map((l,k)=>{const m=k||one?MAX2:MAX1,q=wid(l);
+    return `<text class="caps" font-size="${q>m?(30*m/q).toFixed(2):30}" y="${k*35}">${esc(l)}</text>`}).join('')+'</g>';
+}
+const slotOf=(i,n)=>Math.min(N,n)-1-(i-W0);
+function place(i,n,anim){
+  const b=$('#ball');
+  if(!anim){b.classList.remove('go');b.style.transform=`translateX(${slotX(slotOf(i,n))}px)`;$('#roll').style.transform=`rotate(${ROT}deg)`;b.getBoundingClientRect();return}
+  ROT-=360*(i-CUR);               // one full turn per stop, so it always comes to rest upright
+  b.classList.add('go');b.style.transform=`translateX(${slotX(slotOf(i,n))}px)`;$('#roll').style.transform=`rotate(${ROT}deg)`;
+}
+function marks(cur){document.querySelectorAll('#stops .st').forEach(g=>g.classList.toggle('past',+g.dataset.i<cur))}
+function page(S,cur){
+  const n=S.stops.length,shown=Math.min(N,n);let h='';
+  for(let i=W0;i<W0+shown;i++){const x=slotX(slotOf(i,n)),s=S.stops[i];
+    h+=`<ellipse cx="${x}" cy="${Y}" rx="27" ry="13" fill="#1f3a5e" filter="url(#soft)"/><ellipse cx="${x}" cy="${Y}" rx="25" ry="11" fill="#fff" filter="url(#soft)"/>`+
+       `<g class="st ${s[1]?'nz':''} ${i<cur?'past':''}" data-i="${i}">${label(x,split(s[0],s[1]))}</g>`}
+  $('#stops').innerHTML=h;
 }
 function draw(){
-  const S=STATE;
-  if(!S||!S.stops||!S.stops.length){$('#stops').innerHTML='';$('#veh').style.display='none';$('#idle').style.display='';$('#dest').innerHTML='';$('#line').textContent='';return}
-  $('#idle').style.display='none';
-  const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur));
-  // paging: a new page when the bus passes the middle, keeping two passed stops on the right
+  const S=STATE,on=!!(S&&S.stops&&S.stops.length);
+  $('#idle').style.display=on?'none':'';$('#ball').style.display=on?'':'none';
+  if(!on){$('#stops').innerHTML='';$('#d1').textContent=$('#d2').textContent=$('#line').textContent='';PAGE=TRIP='';return}
+  const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur)),trip=JSON.stringify([S.line,S.dest,S.stops]),same=trip===TRIP;
+  if(!same){W0=0;TRIP=trip;PAGE='';
+    const w=S.dest.toUpperCase().split(' '),c=w.length>2&&TOWN.test(S.dest.toUpperCase())?2:1,L=[w.slice(0,c).join(' '),w.slice(c).join(' ')];
+    // keep the terminus clear of the first stop's name
+    ['#d1','#d2'].forEach((q,k)=>{const t=$(q),z=wid(L[k])*50/30;t.textContent=L[k];t.setAttribute('font-size',z>310?(50*310/z).toFixed(1):50)});
+    $('#line').textContent=S.line}
+  // a new page when the ball is past the middle, keeping two passed stops on the right
   if(cur<W0||cur-W0>=8)W0=cur-2;
   W0=Math.max(0,Math.min(W0,n-N));
-  const shown=Math.min(N,n),firstSlot=shown-1;   // slot of stop W0 (rightmost used place)
-  const slotOf=i=>firstSlot-(i-W0);
-  const d=S.dest.toUpperCase().split(' ');
-  $('#dest').innerHTML=d.length>1?esc(d[0])+'<br>'+esc(d.slice(1).join(' ')):esc(d[0]);
-  $('#line').textContent=S.line;
-  let h='';
-  for(let i=W0;i<W0+shown;i++){
-    const j=slotOf(i),x=slotX(j),st=S.stops[i],lines=split(st[0],st[1]);
-    h+=`<div class="dt" style="left:${x}px;top:${Y}px"></div>`;
-    h+=`<div class="lab" style="left:${x-6}px;top:${Y-46}px"><div class="st ${i<cur?'past':st[1]?'nz':''}">${lines.map((l,k)=>`<div class="${k?'l2':''}">${esc(l)}</div>`).join('')}</div></div>`;
-  }
-  $('#stops').innerHTML=h;
-  const v=$('#veh');v.style.display='';v.style.left=slotX(slotOf(cur))+'px';v.style.top=Y+'px';
-  mapTo(S.stops[cur][0]);
+  const key=trip+W0;
+  if(key!==PAGE){PAGE=key;
+    const from=same&&CUR>=W0&&CUR<W0+N?CUR:cur;   // on a new page the ball first stands at the stop it left, then rolls on
+    page(S,from);if(from===cur)CUR=cur;place(from,n,false)}
+  if(CUR!==cur&&same){place(cur,n,true);mapTo(S.stops[cur][0],1200)}else{place(cur,n,false);mapTo(S.stops[cur][0],0)}
+  CUR=cur;marks(cur);
 }
 // state comes from the driver console (same page in a frame, or another window)
 const BC='BroadcastChannel' in window?new BroadcastChannel('sip'):null;
-if(BC){BC.onmessage=e=>{STATE=e.data;draw()};BC.postMessage({hello:1})}
-addEventListener('message',e=>{if(e.data&&e.data.sip){STATE=e.data.sip;draw()}});
-try{const s=JSON.parse(localStorage.getItem('sipState'));if(s){STATE=s;draw()}}catch(e){}
+if(BC){BC.onmessage=e=>{if(e.data&&e.data.assets)return assets();if(e.data&&e.data.stops){STATE=e.data;draw()}};BC.postMessage({hello:1})}
+try{const s=JSON.parse(localStorage.getItem('sipState'));if(s)STATE=s}catch(e){}
+assets();
 </script>
 </body>
 </html>

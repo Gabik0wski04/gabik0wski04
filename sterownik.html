@@ -67,7 +67,7 @@ html,body{margin:0;height:100%;background:#1b1d21;overflow:hidden;font-family:"C
 </head>
 <body>
 <iframe id="sipf" src="sip.html" title="SIP boczny"></iframe>
-<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button></div>
+<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button><button id="sipas" title="Czcionka (.ttf/.otf) oraz obrazki PNG kulki i logo. Zostają tylko w tej przeglądarce.">SIP: wczytaj czcionkę / kulkę</button><input type="file" id="sipfile" accept=".ttf,.otf,.woff,.woff2,.png,.webp" multiple hidden></div>
 <div id="wrap"><div id="dev">
   <div id="plate"></div>
   <div class="mnt" style="left:31px;top:154px"></div><div class="mnt" style="left:1215px;top:25px"></div><div class="mnt" style="left:1195px;top:739px"></div><div class="mnt" style="left:31px;top:800px"></div>
@@ -100,7 +100,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 let SIPON=true;try{SIPON=localStorage.getItem('sipOn')!=='0'}catch(e){}
 function fit(){
   const f=document.getElementById('sipf');let sh=0;
-  if(SIPON){const w=Math.min(innerWidth,innerHeight*1.6);sh=Math.round(w*630/2128);f.style.width=w+'px';f.style.height=sh+'px';f.style.display='block'}else f.style.display='none';
+  if(SIPON){const w=Math.min(innerWidth,innerHeight*1.6);sh=Math.round(w*630/2127);f.style.width=w+'px';f.style.height=sh+'px';f.style.display='block'}else f.style.display='none';
   document.documentElement.style.setProperty('--siph',sh+'px');
   const s=Math.min(innerWidth/1270,(innerHeight-sh-20)/880);$('#dev').style.transform=`scale(${s})`}
 addEventListener('resize',fit);fit();
@@ -250,9 +250,31 @@ setInterval(()=>sipPush(false),300);
 document.getElementById('siptg').onclick=()=>{SIPON=!SIPON;try{localStorage.setItem('sipOn',SIPON?'1':'0')}catch(e){}document.getElementById('siptg').textContent=SIPON?'SIP: ukryj':'SIP: pokaż';fit()};
 document.getElementById('siptg').textContent=SIPON?'SIP: ukryj':'SIP: pokaż';
 document.getElementById('sipwin').onclick=()=>window.open('sip.html','sip','width=1280,height=380');
+// own font and pictures for the SIP: stored in this browser only (nothing is sent anywhere)
+function kvPut(k,v){return new Promise((res,rej)=>{const r=indexedDB.open('film',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{const t=r.result.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>{r.result.close();res()};t.onerror=()=>rej(t.error)}})}
+// cut a picture to what is visible in it (a full-screen transparent PNG is fine)
+async function trimPic(f){
+  const im=await createImageBitmap(f),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+  const d=x.getImageData(0,0,c.width,c.height).data;let a=c.width,b=c.height,e=-1,g=-1;
+  for(let j=0;j<c.height;j++)for(let i=0;i<c.width;i++)if(d[(j*c.width+i)*4+3]>40){if(i<a)a=i;if(i>e)e=i;if(j<b)b=j;if(j>g)g=j}
+  if(e<0)throw new Error('pusty obrazek');
+  const o=document.createElement('canvas');o.width=e-a+1;o.height=g-b+1;o.getContext('2d').drawImage(c,a,b,o.width,o.height,0,0,o.width,o.height);
+  return {url:o.toDataURL('image/png'),ratio:o.width/o.height,full:a===0&&b===0&&e===c.width-1&&g===c.height-1&&c.width>1000};
+}
+document.getElementById('sipas').onclick=()=>document.getElementById('sipfile').click();
+document.getElementById('sipfile').onchange=async e=>{
+  const B=document.getElementById('sipas'),ok=[];
+  for(const f of e.target.files)try{
+    if(/\.(ttf|otf|woff2?)$/i.test(f.name)){const buf=await f.arrayBuffer();await new FontFace('t',buf).load();await kvPut('sipfont',{name:f.name,buf});ok.push('czcionka')}
+    else{const p=await trimPic(f);if(p.full)throw new Error('to zrzut całego ekranu, potrzebny PNG z przezroczystym tłem');
+      const ball=p.ratio>.85&&p.ratio<1.18;await kvPut(ball?'sipball':'siplogo',p.url);ok.push(ball?'kulka':'logo')}
+  }catch(x){ok.push('błąd: '+f.name+' ('+(x&&x.message||x)+')')}
+  e.target.value='';if(SIPBC)SIPBC.postMessage({assets:1});B.textContent='Wczytano: '+ok.join(', ');setTimeout(()=>B.textContent='SIP: wczytaj czcionkę / kulkę',5000);
+};
 // ---------- input ----------
 function bind(){
-  document.querySelectorAll('[data-a]').forEach(e=>e.onpointerdown=ev=>{ev.preventDefault();klik();e.classList.add('pr');setTimeout(()=>e.classList.remove('pr'),120);act(e.dataset.a)});
+  document.querySelectorAll('[data-a]').forEach(e=>e.onpointerdown=ev=>{ev.preventDefault();klik();e.classList.add('pr');setTimeout(()=>e.classList.remove('pr'),120);act(e.dataset.a).then(()=>sipPush(false))});
   document.querySelectorAll('[data-k]').forEach(e=>e.onpointerdown=ev=>{ev.preventDefault();klik();key(e.dataset.k)});
   document.querySelectorAll('[data-zi]').forEach(e=>e.onpointerdown=()=>{klik();S.zpSel=+e.dataset.zi;render()});
   document.querySelectorAll('[data-ki]').forEach(e=>e.onpointerdown=()=>{klik();S.kSel=+e.dataset.ki;S.trip=S.duty.t[S.kSel];render()});
