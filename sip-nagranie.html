@@ -198,7 +198,7 @@ $('#rec').onclick=async()=>{
       if(run.stop)throw 0;if(err)throw err;
       const s=P.at((f+.01)/FPS),id=s.join(),rest=s[0]===s[1];
       // full frames often while the ball rolls and as soon as it stops, so no trace of its way stays in the picture
-      const key=!f||(rest&&!still)||f-kf>=(rest?90:8);if(key)kf=f;still=rest;
+      const key=!f||(rest&&(!still||id!==last))||f-kf>=(rest?90:8);if(key)kf=f;still=rest;
       if(id!==last){paint(R,...s);if(sc)sc.drawImage(cv,0,0,src.width,src.height);last=id;$('#pos').value=s[0]*2}
       const v=new VideoFrame(src,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(v,{keyFrame:key});v.close();
       while(enc.encodeQueueSize>4)await sleep(2);
