@@ -48,10 +48,12 @@ for fk, op in gtfs_feeds():
         blocks = collections.defaultdict(list)
         for r in trips:
             if r['service_id'] not in s or not st.get(r['trip_id']): continue
-            ln = routes[r['route_id']]; q = []
-            for _, t, sid in sorted(st[r['trip_id']]):
+            ln = routes[r['route_id']]; q = []; pid = None; sq = sorted(st[r['trip_id']])
+            for j, (_, t, sid) in enumerate(sq):
                 n = stops[sid]
-                if q and q[-1][1] == n: continue
+                # two platforms of one stop in a row = two stops, except on a tram's own loop at the start / end
+                if q and q[-1][1] == n and (sid == pid or (fk == 'T' and j in (1, len(sq) - 1))): continue
+                pid = sid
                 q.append([t, n, REQ.get((ln, fold(n)), 0)])
             if len(q) > 1: blocks[r['block_id'] or r['trip_id']].append({'l': ln, 's': q})
         for b in blocks.values(): b.sort(key=lambda t: t['s'][0][0])

@@ -197,15 +197,17 @@ for fk, op in gtfs_feeds():
     for r in csv.DictReader(op('shapes.txt')):
         if r['shape_id'] in need: shapes[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
     for (ln, ids), p in pat.items():
-        names, xy = [], []
-        for i in ids:
+        # The same name twice in a row = the vehicle stops at two platforms of one stop (e.g. 140 at Nowy Kleparz): both stay.
+        # Only on a tram's own loop at the start / end of the route the stop counts once.
+        names, xy, pid = [], [], None
+        for j, i in enumerate(ids):
             n, la, lo = stops[i]
-            if names and fold(names[-1]) == fold(n): continue
-            names.append(n); xy.append((la, lo))
-        if len(names) < 2: continue
+            if names and fold(names[-1]) == fold(n) and (i == pid or (fk == 'T' and j in (1, len(ids) - 1))): continue
+            names.append(n); xy.append((la, lo)); pid = i
+        if len(fseq(names)) < 2: continue
         q = PAT[ln].setdefault(fseq(names), {'names': names, 'xy': xy, 'n': 0, 'live': 0, 'svc': collections.Counter(), 'best': 0, 'shape': None, 'dir': p['dir']})
         q['n'] += p['n']; q['live'] += p['live']; q['svc'].update(p['svc']); w = p['live'] * 10000 + p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
-        if len(sh) > 1 and w > q['best']: q.update(best=w, shape=sh, xy=xy)
+        if len(sh) > 1 and w > q['best']: q.update(best=w, shape=sh, xy=xy, names=names)
 print('GTFS: linii', len(PAT))
 
 # ---------- fallback geometry: legs between two neighbouring stops known from any line ----------
@@ -270,7 +272,7 @@ for l in D['lines']:
     for dr in l['dirs']:
         for v in dr['variants']:
             for s in v['stops']: CAN.setdefault(fold(s), s)
-changes, notes, geoch, oldheads = [], [], [], {}
+changes, notes, geoch, oldheads, DBL = [], [], [], {}, []
 FIX = {k.split('|')[0] for k in json.load(open('geo/fixes.json'))} if os.path.exists('geo/fixes.json') else set()
 for L in D['lines']:
     L.pop('off', None)
@@ -288,7 +290,7 @@ for L in D['lines']:
         mf = fseq([x[0] for x in s]); od = old.get(d); ov = {}
         for vi, v in enumerate(od['variants'] if od else []): ov.setdefault(fseq(v['stops']), (vi, v))
         P = pats.get(mf); req = {fold(n): r for n, r in s}
-        want = [(mf, [x[0] for x in s], P)]
+        want = [(mf, P['names'] if P else [x[0] for x in s], P)]
         if P:
             others = sorted([(f, q) for f, q in pats.items() if f != mf and q['dir'] == P['dir'] and f not in {fseq([x[0] for x in m]) for m in mains}], key=lambda x: -x[1]['n'])
             ok = [(f, q) for f, q in others if (ln, f) in KNOWN or any(c >= P['svc'][x] * .1 for x, c in q['svc'].items() if P['svc'][x])]      # 10 % of the trips on some kind of day
@@ -304,6 +306,10 @@ for L in D['lines']:
             if f in ov:
                 vi, v = ov[f]; g = G.get(f'{d}/{vi}'); v = dict(v)
                 if q: v['trips'] = q['n']
+                if q and q['shape'] and ln not in FIX and [fold(n) for n in v['stops']] != [fold(n) for n in q['names']]:     # double stops as in the timetable
+                    rz = {fold(a): (r, z) for a, r, z in zip(v['stops'], v.get('req') or [0] * 99, v.get('zone') or '1' * 99)}
+                    v['stops'] = [CAN.get(fold(n), n) for n in q['names']]; v['req'] = [rz[fold(n)][0] for n in q['names']]; v['zone'] = ''.join(rz[fold(n)][1] for n in q['names'])
+                    g = make_geo(q['shape'], q['xy']); DBL.append(f"{ln} → {v['stops'][-1]}")
                 if g and q and q['shape'] and ln not in FIX and len(g['s']) == len(v['stops']):
                     ng = make_geo(q['shape'], q['xy'])
                     if far(inner(ng), g['p']) or far(inner(g), ng['p']):
@@ -330,7 +336,7 @@ for L in D['lines']:
     if AS: GEOOUT[ln] = (json.dumps(G2) != G0, G2); continue
     if json.dumps(G2) != G0 and not DRY: json.dump(G2, open(gf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for ln, c in changes: print('linia', ln, '|', ' ; '.join(c))
-print('zmienione linie:', len(changes)); print('nowy przebieg na mapie:', ', '.join(geoch) or '-')
+print('podwójne postoje poprawione:', ', '.join(DBL) or '-'); print('zmienione linie:', len(changes)); print('nowy przebieg na mapie:', ', '.join(geoch) or '-')
 for n in notes: print('uwaga', n)
 print('czekają na wejście w życie:', ', '.join(LATER) or '-')
 
