@@ -34,6 +34,7 @@ button.p{background:#ffb700;border-color:#ffb700;color:#1a1400}button:disabled{o
   <label>Kierunek<select id="dir"></select></label>
   <label id="varl">Wariant<select id="var"></select></label>
   <label>Postój kulki (s)<input type="number" id="hold" min="0.3" max="20" step="0.1" value="1.5" style="width:110px"></label>
+  <label>Toczenie kulki (s)<input type="number" id="roll" min="0.2" max="5" step="0.1" value="1.5" style="width:110px"></label>
   <label>Data i godzina na SIP<input type="datetime-local" id="when"></label>
   <label class="ck"><input type="checkbox" id="neg">Negatyw</label>
 </div>
@@ -130,8 +131,8 @@ function paint(R,from,to,k){
 }
 
 // ---------- timeline: every ball position, then a short roll to the next one ----------
-const ROLL=.4,FPS=30,ease=u=>u<.5?2*u*u:1-(-2*u+2)**2/2;
-function plan(R,hold){const last=(R.stops.length-1)*2,step=hold+ROLL;return {T:last*step+hold,at(t){
+const FPS=30,ease=u=>u<.5?2*u*u:1-(-2*u+2)**2/2;
+function plan(R,hold){const ROLL=roll(),last=(R.stops.length-1)*2,step=hold+ROLL;return {T:last*step+hold,at(t){
   const i=Math.min(last,Math.floor(t/step)),r=t-i*step-hold;return r<=0||i>=last?[i/2,i/2,1]:[i/2,(i+1)/2,ease(Math.min(1,r/ROLL))]}}}
 let DATA=null,XY={},R=null,run=null;
 const line=()=>DATA.lines[+$('#line').value],dir=()=>line().dirs[+$('#dir').value],vari=()=>dir().variants[+$('#var').value];
@@ -145,6 +146,7 @@ function build(){
   R={line:line().name,stops,xy,lab:[],neg:$('#neg').checked,when:isNaN(d)?new Date():d,dest:w.length>1?[w.slice(0,c).join(' '),w.slice(c).join(' ')]:['',w[0]]};
   $('#pos').max=(stops.length-1)*2;
 }
+const num=(q,a,b,d)=>Math.max(a,Math.min(b,+String($(q).value).replace(',','.')||d)),roll=()=>num('#roll',.2,5,1.5);
 const hold=()=>Math.max(.3,Math.min(20,+String($('#hold').value).replace(',','.')||1.5));
 async function show(p){
   $('#pos').value=p*2;paint(R,p,p,1);const me=R,q=R.xy[Math.round(p*2)];
@@ -155,7 +157,7 @@ function fresh(){build();show(0);info()}
 function fillVar(){const s=$('#var');s.replaceChildren(...dir().variants.map((v,i)=>opt(i,`${v.stops[0]} → ${v.stops[v.stops.length-1]} (${v.stops.length} przyst.)`)));$('#varl').style.display=dir().variants.length>1?'':'none';fresh()}
 function fillDir(){$('#dir').replaceChildren(...line().dirs.map((d,i)=>opt(i,d.head)));fillVar()}
 $('#line').onchange=fillDir;$('#dir').onchange=fillVar;$('#var').onchange=fresh;
-$('#hold').oninput=info;$('#neg').onchange=$('#when').onchange=()=>{build();show(+$('#pos').value/2)};
+$('#hold').oninput=$('#roll').oninput=info;$('#neg').onchange=$('#when').onchange=()=>{build();show(+$('#pos').value/2)};
 $('#pos').oninput=()=>{if(!run)show(+$('#pos').value/2)};
 function busy(on){document.querySelectorAll('select,input,#play,#rec').forEach(e=>e.disabled=on);$('#stop').disabled=!on}
 // map pieces for the whole route, a few at a time

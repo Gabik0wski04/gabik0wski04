@@ -30,9 +30,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #logo{position:absolute;left:803px;top:98px;transform:translate(-50%,-50%);max-width:142px;max-height:88px;width:142px;height:88px;object-fit:contain}
 /* the ball: the outer element travels, the inner one turns, so it rolls along the arrow */
 #ball{position:absolute;left:0;top:511px;width:48px;height:48px;margin:-24px 0 0 -24px}
-#ball.go{transition:transform 1.2s ease-in-out}
+#ball.go{transition:transform 1.5s ease-in-out}
 #roll{width:48px;height:48px}
-#ball.go #roll{transition:transform 1.2s ease-in-out}
+#ball.go #roll{transition:transform 1.5s ease-in-out}
 #roll img,#roll svg{display:block;width:48px;height:48px}
 </style>
 </head>
@@ -121,7 +121,7 @@ function label(x,lines){
 const slotOf=(i,n)=>Math.min(N,n)-1-(i-W0);
 // POS is where the bus is: 3 = standing at stop 3, 3.5 = on the way from stop 3 to stop 4
 let POS=0,ARR=null;
-const ROLL=1200,WAY=8000;         // rolling time; time spent half-way before the bus arrives (typical value from recordings)
+const ROLL=1500,WAY=8000;         // rolling time; time spent half-way before the bus arrives (typical value from recordings)
 // pages: 7 stops further each time; from the 14th stop before the end the last 14 stay on the screen
 const pageOf=(i,n)=>i<n-N?Math.floor(i/7)*7:Math.max(0,n-N);
 function place(pos,n,anim){
