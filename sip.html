@@ -139,7 +139,7 @@ function draw(){
   $('#line').setAttribute('fill',S.neg?'#ffb700':'#fff');   // "negatyw" on the console: yellow line number
   const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur)),trip=JSON.stringify([S.line,S.dest,S.stops]),same=trip===TRIP;
   if(!same){W0=0;TRIP=trip;PAGE='';
-    const w=S.dest.toUpperCase().split(' '),c=w.length>2&&TOWN.test(S.dest.toUpperCase())?2:1,L=[w.slice(0,c).join(' '),w.slice(c).join(' ')];
+    const w=S.dest.toUpperCase().split(' '),c=w.length>2&&TOWN.test(S.dest.toUpperCase())?2:1,L=w.length>1?[w.slice(0,c).join(' '),w.slice(c).join(' ')]:['',w[0]];   // a single line stands at the bottom
     // keep the terminus clear of the first stop's name
     ['#d1','#d2'].forEach((q,k)=>{const t=$(q),z=wid(L[k])*50/30;t.textContent=L[k];t.setAttribute('font-size',z>310?(50*310/z).toFixed(1):50)});
     $('#line').textContent=S.line}
