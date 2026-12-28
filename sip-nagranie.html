@@ -132,8 +132,13 @@ function paint(R,from,to,k){
 
 // ---------- timeline: every ball position, then a short roll to the next one ----------
 const FPS=30,ease=u=>u<.5?2*u*u:1-(-2*u+2)**2/2;
-function plan(R,hold){const ROLL=roll(),last=(R.stops.length-1)*2,step=hold+ROLL;return {T:last*step+hold,at(t){
-  const i=Math.min(last,Math.floor(t/step)),r=t-i*step-hold;return r<=0||i>=last?[i/2,i/2,1]:[i/2,(i+1)/2,ease(Math.min(1,r/ROLL))]}}}
+function plan(R,hold){
+  const ROLL=roll(),n=R.stops.length,last=(n-1)*2,at=[0];      // at[i] = when position i begins; no roll where a new page appears
+  const flip=i=>pageOf(Math.floor(i/2),n)!==pageOf(Math.floor((i+1)/2),n);
+  for(let i=0;i<last;i++)at.push(at[i]+hold+(flip(i)?0:ROLL));
+  return {T:at[last]+hold,at(t){let i=0,e=last;while(i<e){const m=(i+e+1)>>1;if(at[m]<=t)i=m;else e=m-1}
+    const r=t-at[i]-hold;return r<=0||i>=last?[i/2,i/2,1]:[i/2,(i+1)/2,ease(Math.min(1,r/ROLL))]}};
+}
 let DATA=null,XY={},R=null,run=null;
 const line=()=>DATA.lines[+$('#line').value],dir=()=>line().dirs[+$('#dir').value],vari=()=>dir().variants[+$('#var').value];
 const opt=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o};
@@ -182,7 +187,7 @@ $('#rec').onclick=async()=>{
     const miss=await preload();if(run.stop)throw 0;
     let cfg=null;                                // full size; a smaller one only when the device cannot encode it
     pick:for(const [w,h] of [[2128,630],[1920,568],[1280,378]])for(const c of ['avc1.640028','avc1.4d0028','avc1.420028'])for(const hw of ['prefer-hardware','no-preference']){
-      const q={codec:c,width:w,height:h,bitrate:14e6,framerate:FPS,hardwareAcceleration:hw,avc:{format:'avc'}};
+      const q={codec:c,width:w,height:h,bitrate:5e6,framerate:FPS,hardwareAcceleration:hw,avc:{format:'avc'}};
       try{if((await VideoEncoder.isConfigSupported(q)).supported){cfg=q;break pick}}catch(e){}}
     if(!cfg)throw new Error('przeglądarka nie ma kodera H.264');
     const mx=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',video:{codec:'avc',width:cfg.width,height:cfg.height,frameRate:FPS}});
@@ -192,8 +197,8 @@ $('#rec').onclick=async()=>{
     for(let f=0;f<F;f++){
       if(run.stop)throw 0;if(err)throw err;
       const s=P.at((f+.01)/FPS),id=s.join(),rest=s[0]===s[1];
-      // a full frame as soon as the ball stops, so no trace of its way stays in the picture
-      const key=!f||(rest&&!still)||f-kf>=90;if(key)kf=f;still=rest;
+      // full frames often while the ball rolls and as soon as it stops, so no trace of its way stays in the picture
+      const key=!f||(rest&&!still)||f-kf>=(rest?90:8);if(key)kf=f;still=rest;
       if(id!==last){paint(R,...s);if(sc)sc.drawImage(cv,0,0,src.width,src.height);last=id;$('#pos').value=s[0]*2}
       const v=new VideoFrame(src,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(v,{keyFrame:key});v.close();
       while(enc.encodeQueueSize>4)await sleep(2);
