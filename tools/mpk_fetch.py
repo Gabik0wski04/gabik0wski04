@@ -11,13 +11,17 @@ def _slot():
     with _lock:
         now = time.time(); t = max(now, _next[0]); _next[0] = t + 1.0 / RATE
     if t > now: time.sleep(t - now)
+class Blocked(Exception): pass
+_blocked = threading.Event()                          # the server refused (403): ask for nothing more in this run
 def get(p, tries=12):
     for t in range(tries):
+        if _blocked.is_set(): raise Blocked()
         _slot()
         try:
             r = urllib.request.urlopen(urllib.request.Request(B + p, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/cbor'}), timeout=60)
             return cbor2.loads(r.read())
         except urllib.error.HTTPError as e:
+            if e.code == 403: _blocked.set(); print('serwer MPK odmówił (403) – koniec pobierania w tym uruchomieniu', flush=True); raise Blocked()
             if t == tries - 1 or e.code in (400, 403, 404): raise
             if e.code == 429:                      # too many requests: wait and slow everybody down
                 wait = float(e.headers.get('Retry-After') or 20 + 10 * t)
@@ -50,6 +54,7 @@ def fetch_line(sid, line, ex):
             jobs.append((f'{vid}|{x[1]}', ex.submit(get, f'schedule/variant/{vid}/{x[1]}?scheduleId={sid}')))
     for k, f in jobs:
         try: out['tt'][k] = compact_tt(f.result())
+        except Blocked: raise                          # an incomplete line is not saved; the next run gets it whole
         except Exception as e: print('ERR', k, e, flush=True)
     return h['id'], out
 def main():
@@ -76,6 +81,7 @@ def main():
         with cf.ThreadPoolExecutor(8) as ex, cf.ThreadPoolExecutor(3) as lx:
             def safe_line(l):
                 try: return fetch_line(sid, l, ex)
+                except Blocked: return None, None
                 except Exception as e: print('ERR line', l['header']['id'], e, flush=True); return None, None
             for lid, data in lx.map(safe_line, todo):
                 if lid is None: continue
