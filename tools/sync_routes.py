@@ -31,6 +31,18 @@ AS = os.environ.get('AS')            # a future timetable: write only the differ
 SCH = next((s for s in idx['schedules'] if (AS or idx['current']) in (s['sid'], s['folder'])), None)
 folder = SCH['folder'] if SCH else idx['current']
 print('rozkład:', folder)
+# Emergency mode: a newer MPK timetable is already in force, but the MPK server has not let us download all of it yet.
+# Then lines downloaded so far come from it, and for the others the city's GTFS says which routes run (and whether the line runs).
+def _fd(x): return tuple(int(q) for q in reversed(x.split('.')))
+import datetime as _d0
+NEWF = None
+if not AS:
+    _t = _d0.date.today(); c = [x for x in os.listdir('rozklady/db') if re.fullmatch(r'\d+\.\d+\.\d{4}', x) and os.path.exists(f'rozklady/db/{x}/lines.json') and _fd(folder) < _fd(x) <= (_t.year, _t.month, _t.day)]
+    NEWF = max(c, key=_fd) if c else None
+def lfile(ln):
+    n = f'rozklady/db/{NEWF}/l/{ln}.json'
+    return n if NEWF and os.path.exists(n) else f'rozklady/db/{folder}/l/{ln}.json'
+def from_gtfs(ln): return bool(NEWF) and not os.path.exists(f'rozklady/db/{NEWF}/l/{ln}.json')
 D = json.load(open('data.json', encoding='utf-8'))
 if AS:
     import copy; BASE = copy.deepcopy(D); GEOOUT = {}
@@ -132,11 +144,13 @@ def gtfs_feeds():
 
 
 def off(ln):               # suspended in this timetable (e.g. at Christmas): stays in the app, marked as not running
-    try: return bool(json.load(open(f'rozklady/db/{folder}/l/{ln}.json', encoding='utf-8'))['h'].get('suspended'))
+    if from_gtfs(ln): return not any(q['live'] for q in PAT.get(ln, {}).values())
+    try: return bool(json.load(open(lfile(ln), encoding='utf-8'))['h'].get('suspended'))
     except FileNotFoundError: return False
 # ---------- current MPK timetable: main route of every direction ----------
 def mpk_routes(ln):
-    f = f'rozklady/db/{folder}/l/{ln}.json'
+    if from_gtfs(ln): return gtfs_mains(ln)
+    f = lfile(ln)
     if not os.path.exists(f): return None
     M = json.load(open(f, encoding='utf-8')); out = []
     for v in M['variants']:
@@ -150,6 +164,32 @@ def mpk_routes(ln):
         if len(seq) >= 2: out.append(seq)
     return out
 
+# Main route of every direction from GTFS. Its direction ids are unreliable (often the same both ways), so every running
+# pattern goes to the most similar direction shown so far. The route shown so far stays while it still runs; otherwise the
+# most frequent one replaces it. A direction with nothing running this week stays as it was.
+def gtfs_mains(ln):
+    L = next(l for l in D['lines'] if l['name'] == ln); rq = {}
+    for l in [L] + D['lines']:
+        for dr in l['dirs']:
+            for v in dr['variants']:
+                for n, q in zip(v['stops'], v.get('req') or []): rq.setdefault(fold(n), q)
+    olds = [fseq(dr['variants'][0]['stops']) for dr in L['dirs'] if dr['variants']]; live = [(f, q) for f, q in PAT.get(ln, {}).items() if q['live']]
+    if not olds or not live: return None
+    def order(f, o):               # share of f's neighbouring stops that come in the same order in o
+        at = {n: i for i, n in enumerate(o)}; c = [at[n] for n in f if n in at]
+        return sum(1 if y > x else -1 for x, y in zip(c, c[1:])) / max(len(f), 1)
+    G = collections.defaultdict(list)
+    for f, q in live: G[max(range(len(olds)), key=lambda i: (order(f, olds[i]), difflib.SequenceMatcher(None, f, olds[i], autojunk=False).ratio()))].append((f, q))
+    out = []
+    for i, o in enumerate(olds):
+        g = dict(G.get(i, []))
+        if g and o not in g:
+            q = max(g.values(), key=lambda x: x['live']); NEWMAIN.append(f"{ln}: {q['names'][0]} → {q['names'][-1]}"); names = q['names']
+        else: names = L['dirs'][i]['variants'][0]['stops']
+        out.append([(n, rq.get(fold(n), 0)) for j, n in enumerate(names) if not j or fold(names[j - 1]) != fold(n)])
+    return out
+NEWMAIN = []
+
 # ---------- current GTFS: stop patterns with shapes ----------
 LN = {l['name'] for l in D['lines']}
 PAT = collections.defaultdict(dict)          # line -> {folded pattern: {...}}
@@ -158,6 +198,7 @@ PAT = collections.defaultdict(dict)          # line -> {folded pattern: {...}}
 import datetime as _dt
 TODAY = max(_dt.date.today(), _dt.date.fromisoformat(SCH['from'][:10])) if AS else _dt.date.today(); _next = sorted(x['from'][:10] for x in idx['schedules'] if SCH and x.get('from') and x['from'] > SCH['from'])
 UNTIL = _dt.date.fromisoformat(_next[0]) if _next else None
+if NEWF and not UNTIL: UNTIL = TODAY + _dt.timedelta(7)          # emergency mode: what runs within the next week
 TODAY = min(TODAY, UNTIL - _dt.timedelta(1)) if UNTIL else TODAY
 def services(op):
     live, ahead = set(), set(); wk = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
@@ -209,6 +250,8 @@ for fk, op in gtfs_feeds():
         q['n'] += p['n']; q['live'] += p['live']; q['svc'].update(p['svc']); w = p['live'] * 10000 + p['n']; sh = [(a, b) for _, a, b in sorted(shapes.get(p['shape'], []))]
         if len(sh) > 1 and w > q['best']: q.update(best=w, shape=sh, xy=xy, names=names)
 print('GTFS: linii', len(PAT))
+if NEWF and len(PAT) < 150: NEWF = None; print('GTFS niepełny – bez trybu awaryjnego')
+if NEWF: print('TRYB AWARYJNY: rozkład', NEWF, 'jeszcze niepełny – z MPK', sum(not from_gtfs(l) for l in LN), 'linii, reszta z GTFS')
 
 # ---------- fallback geometry: legs between two neighbouring stops known from any line ----------
 LEG = None
