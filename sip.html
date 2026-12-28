@@ -87,9 +87,10 @@ async function assets(){
 
 // ---------- map of the current stop ----------
 let XY={},MAP=null;
-fetch('zp/stops_xy.json').then(r=>r.json()).then(d=>{XY=d;if(STATE)draw()}).catch(()=>{});
-function mapTo(name,ms){
-  const p=XY[name];if(!p)return;
+fetch('zp/stops_xy.json').then(r=>r.json()).then(d=>{XY=d;if(STATE&&STATE.stops&&STATE.stops.length&&TRIP)mapAt(STATE,POS,0)}).catch(()=>{});
+function mapAt(S,pos,ms){
+  const a=XY[S.stops[Math.floor(pos)][0]],b=XY[S.stops[Math.ceil(pos)][0]];if(!a||!b)return;
+  const p=[(a[0]+b[0])/2,(a[1]+b[1])/2];
   if(!MAP){try{MAP=new maplibregl.Map({container:'mapin',interactive:false,attributionControl:false,center:[p[1],p[0]],zoom:14,
     style:{version:8,sources:{o:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,minzoom:15,maxzoom:15}},layers:[{id:'o',type:'raster',source:'o'}]}})}catch(e){}return}
   if(ms)MAP.easeTo({center:[p[1],p[0]],duration:ms});else MAP.jumpTo({center:[p[1],p[0]]});
@@ -118,13 +119,23 @@ function label(x,lines){
     return `<text class="caps" font-size="${q>m?(30*m/q).toFixed(2):30}" y="${k*35}">${esc(l)}</text>`}).join('')+'</g>';
 }
 const slotOf=(i,n)=>Math.min(N,n)-1-(i-W0);
-function place(i,n,anim){
-  const b=$('#ball');
-  if(!anim){b.classList.remove('go');b.style.transform=`translateX(${slotX(slotOf(i,n))}px)`;$('#roll').style.transform=`rotate(${ROT}deg)`;b.getBoundingClientRect();return}
-  ROT-=360*(i-CUR);               // one full turn per stop, so it always comes to rest upright
-  b.classList.add('go');b.style.transform=`translateX(${slotX(slotOf(i,n))}px)`;$('#roll').style.transform=`rotate(${ROT}deg)`;
+// POS is where the bus is: 3 = standing at stop 3, 3.5 = on the way from stop 3 to stop 4
+let POS=0,ARR=null;
+const ROLL=1200,WAY=8000;         // rolling time; time spent half-way before the bus arrives (typical value from recordings)
+// pages: 7 stops further each time; from the 14th stop before the end the last 14 stay on the screen
+const pageOf=(i,n)=>i<n-N?Math.floor(i/7)*7:Math.max(0,n-N);
+function place(pos,n,anim){
+  const b=$('#ball');if(anim)ROT-=360*Math.sign(pos-POS)*Math.max(1,Math.round(Math.abs(pos-POS)));   // whole turns, so it comes to rest upright
+  b.classList.toggle('go',!!anim);b.style.transform=`translateX(${slotX(slotOf(pos,n))}px)`;$('#roll').style.transform=`rotate(${ROT}deg)`;if(!anim)b.getBoundingClientRect();
 }
-function marks(cur){document.querySelectorAll('#stops .st').forEach(g=>g.classList.toggle('past',+g.dataset.i<cur))}
+const marks=pos=>document.querySelectorAll('#stops .st').forEach(g=>g.classList.toggle('past',+g.dataset.i<pos));
+function moveTo(S,pos,anim){
+  const n=S.stops.length,w=pageOf(Math.floor(pos),n),key=TRIP+w;
+  W0=w;if(key!==PAGE){PAGE=key;page(S,pos);anim=false}     // on a new page the ball stands at its first stop right away
+  if(pos!==POS||!anim)place(pos,n,anim&&pos!==POS);
+  POS=pos;marks(pos);mapAt(S,pos,anim?ROLL:0);
+}
+function arrive(){clearTimeout(ARR);ARR=null;if(STATE&&STATE.stops&&POS%1)moveTo(STATE,Math.ceil(POS),true)}
 function page(S,cur){
   const n=S.stops.length,shown=Math.min(N,n);let h='';
   for(let i=W0;i<W0+shown;i++){const x=slotX(slotOf(i,n)),s=S.stops[i];
@@ -135,7 +146,7 @@ function page(S,cur){
 function draw(){
   const S=STATE,on=!!(S&&S.stops&&S.stops.length);
   $('#idle').style.display=on?'none':'';$('#ball').style.display=on?'':'none';
-  if(!on){$('#stops').innerHTML='';$('#d1').textContent=$('#d2').textContent=$('#line').textContent='';PAGE=TRIP='';return}
+  if(!on){$('#stops').innerHTML='';$('#d1').textContent=$('#d2').textContent=$('#line').textContent='';PAGE=TRIP='';clearTimeout(ARR);return}
   $('#line').setAttribute('fill',S.neg?'#ffb700':'#fff');   // "negatyw" on the console: yellow line number
   const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur)),trip=JSON.stringify([S.line,S.dest,S.stops]),same=trip===TRIP;
   if(!same){W0=0;TRIP=trip;PAGE='';
@@ -143,16 +154,13 @@ function draw(){
     // keep the terminus clear of the first stop's name
     ['#d1','#d2'].forEach((q,k)=>{const t=$(q),z=wid(L[k])*50/30;t.textContent=L[k];t.setAttribute('font-size',z>310?(50*310/z).toFixed(1):50)});
     $('#line').textContent=S.line}
-  // a new page when the ball is past the middle, keeping two passed stops on the right
-  if(cur<W0||cur-W0>=8)W0=cur-2;
-  W0=Math.max(0,Math.min(W0,n-N));
-  const key=trip+W0;
-  if(key!==PAGE){PAGE=key;
-    const from=same&&CUR>=W0&&CUR<W0+N?CUR:cur;   // on a new page the ball first stands at the stop it left, then rolls on
-    page(S,from);if(from===cur)CUR=cur;place(from,n,false)}
-  if(CUR!==cur&&same){place(cur,n,true);mapTo(S.stops[cur][0],1200)}else{place(cur,n,false);mapTo(S.stops[cur][0],0)}
-  CUR=cur;marks(cur);
+  // next stop chosen on the console: the bus leaves, waits half-way and then arrives (or at once, when the display is tapped)
+  if(same&&cur===CUR){if(PAGE!==TRIP+W0)moveTo(S,POS,false);return}
+  clearTimeout(ARR);ARR=null;
+  if(same&&cur>CUR){moveTo(S,cur-.5,true);ARR=setTimeout(arrive,WAY)}else moveTo(S,cur,same);
+  CUR=cur;
 }
+document.addEventListener('pointerdown',arrive);
 // state comes from the driver console (same page in a frame, or another window)
 const BC='BroadcastChannel' in window?new BroadcastChannel('sip'):null;
 if(BC){BC.onmessage=e=>{if(e.data&&e.data.assets)return assets();if(e.data&&e.data.stops){STATE=e.data;draw()}};BC.postMessage({hello:1})}
