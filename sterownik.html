@@ -71,7 +71,7 @@ html{overflow:hidden}html,body{margin:0;width:100%;height:100%;background:#1b1d2
 </head>
 <body>
 <iframe id="sipf" src="sip.html" title="SIP boczny"></iframe>
-<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button><button id="sipas" title="Czcionka (.ttf/.otf) oraz obrazki PNG kulki i logo. Zostają tylko w tej przeglądarce.">SIP: wczytaj czcionkę / kulkę</button><input type="file" id="sipfile" accept=".ttf,.otf,.woff,.woff2,.png,.webp" multiple hidden></div>
+<div id="sipbar"><button id="siptg">SIP: ukryj</button><button id="sipwin">SIP w osobnym oknie ↗</button><button id="sipas" title="Czcionka (.ttf/.otf) oraz obrazki PNG kulki i logo. Zostają tylko w tej przeglądarce.">SIP: wczytaj czcionkę / kulkę</button><input type="file" id="sipfile" multiple hidden></div>
 <div id="wrap"><div id="dev">
   <div id="plate"></div>
   <div class="mnt" style="left:31px;top:154px"></div><div class="mnt" style="left:1215px;top:25px"></div><div class="mnt" style="left:1195px;top:739px"></div><div class="mnt" style="left:31px;top:800px"></div>
@@ -242,7 +242,7 @@ let SIPLAST='';
 function sipState(){
   const t=(S.view==='start'||S.view==='kurs')&&S.trip;
   if(!t)return {stops:[]};
-  return {line:t.l,dest:t.s[t.s.length-1][1],stops:t.s.map(x=>[x[1],x[2]]),cur:S.view==='start'?S.cur:0};
+  return {line:t.l,dest:t.s[t.s.length-1][1],stops:t.s.map(x=>[x[1],x[2]]),cur:S.view==='start'?S.cur:0,neg:S.neg};
 }
 function sipPush(force){
   const st=sipState(),js=JSON.stringify(st);if(!force&&js===SIPLAST)return;SIPLAST=js;
@@ -260,21 +260,30 @@ function kvPut(k,v){return new Promise((res,rej)=>{const r=indexedDB.open('film'
 // cut a picture to what is visible in it (a full-screen transparent PNG is fine)
 async function trimPic(f){
   const im=await createImageBitmap(f),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
-  const d=x.getImageData(0,0,c.width,c.height).data;let a=c.width,b=c.height,e=-1,g=-1;
+  const id=x.getImageData(0,0,c.width,c.height),d=id.data;
+  // no transparency (e.g. saved as JPG): an even background colour, taken from the corners, counts as empty
+  const at=(i,j)=>{const p=(j*c.width+i)*4;return [d[p],d[p+1],d[p+2],d[p+3]]},far=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
+  const k=[at(0,0),at(c.width-1,0),at(0,c.height-1),at(c.width-1,c.height-1)],solid=k.every(p=>p[3]>250&&far(p,k[0])<40);
+  if(solid){for(let p=0;p<d.length;p+=4)if(far([d[p],d[p+1],d[p+2]],k[0])<70)d[p+3]=0}
+  let a=c.width,b=c.height,e=-1,g=-1;
   for(let j=0;j<c.height;j++)for(let i=0;i<c.width;i++)if(d[(j*c.width+i)*4+3]>40){if(i<a)a=i;if(i>e)e=i;if(j<b)b=j;if(j>g)g=j}
   if(e<0)throw new Error('pusty obrazek');
-  const o=document.createElement('canvas');o.width=e-a+1;o.height=g-b+1;o.getContext('2d').drawImage(c,a,b,o.width,o.height,0,0,o.width,o.height);
+  const o=document.createElement('canvas');o.width=e-a+1;o.height=g-b+1;const ox=o.getContext('2d'),r=o.width/o.height;
+  if(r>.85&&r<1.18){ox.beginPath();ox.ellipse(o.width/2,o.height/2,o.width/2,o.height/2,0,0,7);ox.clip()}   // the ball is always cut round
+  ox.drawImage(c,a,b,o.width,o.height,0,0,o.width,o.height);
   return {url:o.toDataURL('image/png'),ratio:o.width/o.height,full:a===0&&b===0&&e===c.width-1&&g===c.height-1&&c.width>1000};
 }
 document.getElementById('sipas').onclick=()=>document.getElementById('sipfile').click();
 document.getElementById('sipfile').onchange=async e=>{
   const B=document.getElementById('sipas'),ok=[];
   for(const f of e.target.files)try{
-    if(/\.(ttf|otf|woff2?)$/i.test(f.name)){const buf=await f.arrayBuffer();await new FontFace('t',buf).load();await kvPut('sipfont',{name:f.name,buf});ok.push('czcionka')}
+    // recognised by content: phones often hand over files without a proper name
+    const h=new Uint8Array(await f.slice(0,4).arrayBuffer()),mg=String.fromCharCode(...h);
+    if(mg==='\0\x01\0\0'||/^(OTTO|true|wOFF|wOF2)$/.test(mg)){const buf=await f.arrayBuffer();await new FontFace('t',buf).load();await kvPut('sipfont',{name:f.name,buf});ok.push('czcionka')}
     else{const p=await trimPic(f);if(p.full)throw new Error('to zrzut całego ekranu, potrzebny PNG z przezroczystym tłem');
       const ball=p.ratio>.85&&p.ratio<1.18;await kvPut(ball?'sipball':'siplogo',p.url);ok.push(ball?'kulka':'logo')}
   }catch(x){ok.push('błąd: '+f.name+' ('+(x&&x.message||x)+')')}
-  e.target.value='';if(SIPBC)SIPBC.postMessage({assets:1});B.textContent='Wczytano: '+ok.join(', ');setTimeout(()=>B.textContent='SIP: wczytaj czcionkę / kulkę',5000);
+  e.target.value='';if(SIPBC)SIPBC.postMessage({assets:1});B.textContent='Wczytano: '+ok.join(', ');setTimeout(()=>B.textContent='SIP: wczytaj czcionkę / kulkę',9000);
 };
 // ---------- input ----------
 function bind(){

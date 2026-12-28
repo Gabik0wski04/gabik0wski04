@@ -45,10 +45,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
     <!-- 3D arrow pointing to the terminus on the left -->
     <path d="M34 517 141 541H2081V563H143V577L34 537Z" fill="#1a293f"/><path d="M143 561.5H2081" stroke="#182431" stroke-width="3"/>
     <path d="M34 517 141 493V505H2048L2081 541H141V556Z" fill="#2a4366"/>
-    <text id="time" class="num" x="1270" y="114" font-size="80" text-anchor="end" fill="#202a92"/>
+    <text id="time" class="num" transform="translate(1270 114)" font-size="80" text-anchor="end" fill="#202a92"/>
     <text id="date" class="num" x="1270" y="156" font-size="40" text-anchor="end" fill="#202a92"/>
     <text id="d1" class="caps" x="44" y="416" font-size="50" fill="#fff"/><text id="d2" class="caps" x="44" y="474" font-size="50" fill="#fff"/>
-    <text id="line" class="num" x="2100" y="476" font-size="150" text-anchor="end" fill="#fff"/>
+    <text id="line" class="num" transform="translate(2100 476)" font-size="150" text-anchor="end" fill="#fff"/>
     <text id="idle" class="num" x="44" y="450" font-size="44" fill="#dfe4f3">Wybierz kurs na sterowniku</text>
     <g id="stops"></g>
   </svg>
@@ -77,6 +77,8 @@ async function assets(){
   const [f,b,l]=await Promise.all([kv('sipfont'),kv('sipball'),kv('siplogo')]);
   if(OWNF){document.fonts.delete(OWNF);OWNF=null}
   if(f&&f.buf)try{const x=new FontFace('SipOwn',f.buf);await x.load();document.fonts.add(x);OWNF=x}catch(e){}
+  // without the own font the big digits come from the closest free one, narrowed to the same width
+  for(const [q,x,y] of [['#time',1270,114],['#line',2098,476]]){const t=$(q);t.setAttribute('class',OWNF?'num':'caps');t.setAttribute('transform',`translate(${x+(OWNF&&q==='#line'?2:0)} ${y})`+(OWNF?'':' scale(.87 1)'))}
   if(b)$('#roll').innerHTML=`<img alt="" src="${b}">`;else $('#roll').innerHTML=BUS;
   $('#logo').hidden=!l;if(l)$('#logo').src=l;
   await Promise.all(['30px SipCaps','30px SipNum'].map(q=>document.fonts.load(q,'Ąą1').catch(()=>{})));
@@ -134,6 +136,7 @@ function draw(){
   const S=STATE,on=!!(S&&S.stops&&S.stops.length);
   $('#idle').style.display=on?'none':'';$('#ball').style.display=on?'':'none';
   if(!on){$('#stops').innerHTML='';$('#d1').textContent=$('#d2').textContent=$('#line').textContent='';PAGE=TRIP='';return}
+  $('#line').setAttribute('fill',S.neg?'#ffe000':'#fff');   // "negatyw" on the console: yellow line number
   const n=S.stops.length,cur=Math.max(0,Math.min(n-1,S.cur)),trip=JSON.stringify([S.line,S.dest,S.stops]),same=trip===TRIP;
   if(!same){W0=0;TRIP=trip;PAGE='';
     const w=S.dest.toUpperCase().split(' '),c=w.length>2&&TOWN.test(S.dest.toUpperCase())?2:1,L=[w.slice(0,c).join(' '),w.slice(c).join(' ')];
